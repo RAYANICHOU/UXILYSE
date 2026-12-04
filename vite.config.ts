@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
@@ -19,6 +19,31 @@ function hasGlobbedMigrations(root: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** PGlite loads its PostgreSQL runtime assets next to its emitted module. */
+function pgliteRuntimeAssetsPlugin(): Plugin {
+  return {
+    name: "app-builder:pglite-runtime-assets",
+    apply: "build",
+    closeBundle() {
+      const root = process.cwd();
+      const functionsDir = join(root, ".vercel/output/functions");
+      if (!existsSync(functionsDir)) return;
+
+      for (const entry of readdirSync(functionsDir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const libsDir = join(functionsDir, entry.name, "_libs");
+        if (!existsSync(join(libsDir, "electric-sql__pglite.mjs"))) continue;
+        for (const asset of ["pglite.data", "pglite.wasm", "initdb.wasm"]) {
+          copyFileSync(
+            join(root, "node_modules/@electric-sql/pglite/dist", asset),
+            join(libsDir, asset),
+          );
+        }
+      }
+    },
+  };
 }
 
 /**
@@ -86,5 +111,6 @@ export default defineConfig(({ command, isPreview }) => ({
         ]
       : []),
     viteReact(),
+    pgliteRuntimeAssetsPlugin(),
   ],
 }));

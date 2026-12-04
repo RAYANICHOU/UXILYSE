@@ -25,6 +25,8 @@ Ne place jamais de clé API dans `.grok/app-env.json`, dans une variable `VITE_`
 
 Pour activer l'authentification fédérée dans le preview, configure `GROK_PREVIEW_CLIENT_SECRET` dans `.env.local` et dans les secrets serveur du déploiement concerné. Utilise la valeur configurée côté broker, ne la committe jamais et renouvelle-la si elle a déjà été exposée. Better Auth 1.7 utilise le callback `/api/auth/callback/<providerId>` ; le broker doit autoriser ce chemin pour le client preview.
 
+Sans `DATABASE_URL`, l'application utilise PGlite. Le build Vercel inclut ses fichiers runtime (`pglite.data`, `pglite.wasm` et `initdb.wasm`), mais cette base embarquée n'est pas un stockage persistant fiable en serverless ; configure `DATABASE_URL` vers PostgreSQL en production.
+
 ## Administration
 
 La page `/admin` est protégée par un mot de passe serveur dédié et reste désactivée tant que `ADMIN_PASSWORD` (au moins 16 caractères) et `ADMIN_SESSION_SECRET` (au moins 32 caractères) ne sont pas configurés, en local comme en production. Définis ces variables dans `.env.local` en développement et dans les secrets serveur en production. `ADMIN_USERNAME` est facultatif (par défaut `admin`). Exemple de génération : `openssl rand -base64 24` pour le mot de passe, `openssl rand -hex 32` pour le secret de session. Ne préfixe jamais ces valeurs par `VITE_`. Les sessions utilisent un cookie `HttpOnly`, `Secure`, `SameSite=Strict`, valable 8 heures.
