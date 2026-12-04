@@ -1,0 +1,850 @@
+/*
+ * Design system global : tokens de couleur, typographie, rayons, ombres et
+ * animations. Les composants utilisent surtout ces variables via Tailwind.
+ * Pour un problème visuel global, vérifier ici avant de modifier chaque écran.
+ */
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/lexend";
+
+@theme {
+  --font-sans:
+    "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui,
+    sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --color-bg: #f5f5f7;
+  --color-surface: #ffffff;
+  --color-ink: #1d1d1f;
+  --color-muted: #6e6e73;
+  --color-subtle: #707077;
+  --color-line: #d2d2d7;
+  --color-wash: #e8e8ed;
+  --color-accent: #0071e3;
+  --color-accent-fg: #ffffff;
+  --color-critical: #b42318;
+  --color-major: #b54708;
+  --color-praise: #067647;
+
+  --text-hero: clamp(2.5rem, 1.6rem + 4vw, 4.25rem);
+  --text-display: clamp(1.75rem, 1.2rem + 2vw, 2.5rem);
+  --text-title: clamp(1.125rem, 1rem + 0.4vw, 1.25rem);
+  --text-body: 1.0625rem;
+  --text-caption: 0.8125rem;
+
+  --leading-hero: 1.05;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-pill: 9999px;
+
+  --shadow-border:
+    0px 0px 0px 1px rgba(0, 0, 0, 0.04), 0px 1px 2px -1px rgba(0, 0, 0, 0.04),
+    0px 8px 24px -8px rgba(0, 0, 0, 0.08);
+  --shadow-border-hover:
+    0px 0px 0px 1px rgba(0, 0, 0, 0.06), 0px 1px 2px -1px rgba(0, 0, 0, 0.06),
+    0px 12px 32px -10px rgba(0, 0, 0, 0.12);
+  --shadow-soft: 0 2px 16px -4px rgba(0, 0, 0, 0.08);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-quick: 400ms;
+  --motion-fast: 300ms;
+  --motion-slow: 200ms;
+}
+
+:root[data-theme="dark"] {
+  --color-bg: #17181c;
+  --color-surface: rgb(34 36 42 / 78%);
+  --color-ink: #f4f5f7;
+  --color-muted: #b0b4bd;
+  --color-subtle: #858b98;
+  --color-line: #3a3e48;
+  --color-wash: #2d3038;
+  --color-accent: #7db7ff;
+  --color-accent-fg: #101722;
+  --color-critical: #ff8f86;
+  --color-major: #ffb46b;
+  --color-praise: #72d6a3;
+  --shadow-border:
+    0px 0px 0px 1px rgb(255 255 255 / 0.08), 0px 1px 2px -1px rgb(0 0 0 / 0.2),
+    0px 8px 24px -8px rgb(0 0 0 / 0.35);
+  --shadow-border-hover:
+    0px 0px 0px 1px rgb(255 255 255 / 0.12), 0px 1px 2px -1px rgb(0 0 0 / 0.25),
+    0px 12px 32px -10px rgb(0 0 0 / 0.42);
+  --shadow-soft: 0 2px 16px -4px rgb(0 0 0 / 0.3);
+}
+
+.landing-grid-background {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+  background-color: var(--color-bg);
+  background-image:
+    radial-gradient(
+      ellipse at 50% 0%,
+      color-mix(in oklab, var(--color-ink) 3%, transparent),
+      transparent 72%
+    ),
+    linear-gradient(color-mix(in oklab, var(--color-ink) 2.5%, transparent) 1px, transparent 1px),
+    linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--color-ink) 2.5%, transparent) 1px,
+      transparent 1px
+    );
+  background-repeat: no-repeat, repeat, repeat;
+  background-size:
+    100% 34rem,
+    40px 40px,
+    40px 40px;
+}
+
+.landing-grid-background::before {
+  position: absolute;
+  z-index: 0;
+  inset: -8%;
+  background:
+    radial-gradient(
+      ellipse at 30% 28%,
+      color-mix(in oklab, #f28c28 16%, transparent),
+      transparent 48%
+    ),
+    radial-gradient(
+      ellipse at 72% 48%,
+      color-mix(in oklab, #f28c28 9%, transparent),
+      transparent 52%
+    );
+  content: "";
+  pointer-events: none;
+  animation: landing-gradient-drift 22s ease-in-out infinite alternate;
+}
+
+:root:not([data-theme="dark"]) .landing-grid-background::before {
+  display: none;
+}
+
+.landing-grid-background > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes landing-gradient-drift {
+  from {
+    transform: translate3d(-1%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(1%, 1%, 0) scale(1.04);
+  }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background: var(--color-bg);
+    color: var(--color-ink);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-bg);
+    color: var(--color-ink);
+    min-height: 100dvh;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-ink) 12%, transparent);
+    color: var(--color-ink);
+  }
+}
+
+@keyframes lumen-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes lumen-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+.lumen-enter {
+  animation: lumen-rise var(--motion-slow) var(--ease-out) both;
+}
+
+.lumen-enter-2 {
+  animation: lumen-rise var(--motion-slow) var(--ease-out) 80ms both;
+}
+
+.lumen-enter-3 {
+  animation: lumen-rise var(--motion-slow) var(--ease-out) 160ms both;
+}
+
+.lumen-enter-4 {
+  animation: lumen-rise var(--motion-slow) var(--ease-out) 240ms both;
+}
+
+.landing-search-sheen {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--color-surface) 78%, transparent);
+  box-shadow: var(--shadow-border);
+  outline: 1px solid color-mix(in oklab, var(--color-line) 65%, transparent);
+  outline-offset: -1px;
+  backdrop-filter: blur(16px) saturate(125%);
+  transition:
+    box-shadow var(--motion-quick) ease-out,
+    outline-color var(--motion-quick) ease-out;
+}
+
+.landing-glass {
+  border: 1px solid color-mix(in oklab, var(--color-line) 52%, transparent);
+  background: color-mix(in oklab, var(--color-surface) 68%, transparent);
+  box-shadow:
+    0 8px 28px -20px color-mix(in oklab, var(--color-ink) 28%, transparent),
+    inset 0 1px 0 color-mix(in oklab, white 48%, transparent);
+  backdrop-filter: blur(16px) saturate(125%);
+}
+
+.landing-glass-step {
+  border: 1px solid color-mix(in oklab, var(--color-line) 48%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--color-surface) 62%, transparent);
+  padding: 1.25rem;
+  box-shadow:
+    0 10px 30px -24px color-mix(in oklab, var(--color-ink) 32%, transparent),
+    inset 0 1px 0 color-mix(in oklab, white 45%, transparent);
+  backdrop-filter: blur(14px) saturate(120%);
+  transition:
+    transform var(--motion-fast) ease-out,
+    background-color var(--motion-fast) ease-out,
+    box-shadow var(--motion-fast) ease-out;
+}
+
+@media (hover: hover) {
+  .landing-glass-step:hover {
+    transform: translateY(-2px);
+    background: color-mix(in oklab, var(--color-surface) 72%, transparent);
+    box-shadow:
+      0 14px 32px -22px color-mix(in oklab, var(--color-ink) 38%, transparent),
+      inset 0 1px 0 color-mix(in oklab, white 55%, transparent);
+  }
+}
+
+:root[data-theme="dark"] .landing-glass,
+:root[data-theme="dark"] .landing-glass-step,
+:root[data-theme="dark"] .landing-search-sheen {
+  border-color: color-mix(in oklab, var(--color-line) 62%, transparent);
+  box-shadow:
+    0 10px 30px -22px rgb(0 0 0 / 0.7),
+    inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+:root[data-theme="dark"] .landing-glass-step:hover {
+  background: color-mix(in oklab, var(--color-surface) 82%, transparent);
+}
+
+:root[data-theme="dark"] .contact-page input,
+:root[data-theme="dark"] .contact-page textarea,
+:root[data-theme="dark"] .contact-page button.bg-surface {
+  border: 1px solid color-mix(in oklab, var(--color-line) 62%, transparent);
+}
+
+.landing-search-sheen:focus-within {
+  outline: 2px solid color-mix(in oklab, var(--color-accent) 30%, transparent);
+  outline-offset: 2px;
+  box-shadow: var(--shadow-border-hover);
+}
+
+.landing-search-sheen::before {
+  position: absolute;
+  z-index: 20;
+  inset: -1px;
+  padding: 1.25px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--search-sweep-angle),
+    transparent 0deg 266deg,
+    color-mix(in oklab, var(--color-accent) 8%, transparent) 300deg,
+    color-mix(in oklab, var(--color-accent) 35%, transparent) 326deg,
+    color-mix(in oklab, white 92%, var(--color-accent)) 340deg,
+    color-mix(in oklab, var(--color-accent) 35%, transparent) 354deg,
+    transparent 360deg
+  );
+  content: "";
+  pointer-events: none;
+  filter: drop-shadow(0 0 2px color-mix(in oklab, var(--color-accent) 32%, transparent));
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: landing-search-sweep 5.5s linear infinite;
+}
+
+.pdf-report {
+  display: none;
+}
+
+.landing-search-sheen:focus-within::before {
+  animation-play-state: paused;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm 13mm;
+  }
+
+  html,
+  body {
+    min-width: 0 !important;
+    min-height: 0 !important;
+    background: #fff !important;
+    color: #1d1d1f !important;
+    font-family: "Lexend Variable", sans-serif !important;
+    font-size: 8.5pt !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .report-document {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #1d1d1f !important;
+    font-family: "Lexend Variable", sans-serif !important;
+    font-size: 8.5pt !important;
+    line-height: 1.45 !important;
+    visibility: visible !important;
+  }
+
+  .report-document > :not(.pdf-report) {
+    display: none !important;
+  }
+
+  .pdf-report,
+  .pdf-report * {
+    visibility: visible !important;
+  }
+
+  .pdf-report {
+    display: block !important;
+    width: 100% !important;
+    color: #24252a !important;
+    font-family: "Lexend Variable", sans-serif !important;
+    font-size: 8.5pt !important;
+    line-height: 1.45 !important;
+  }
+
+  .pdf-report *,
+  .pdf-report *::before,
+  .pdf-report *::after {
+    box-sizing: border-box !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+    hyphens: auto;
+    text-shadow: none !important;
+  }
+
+  .pdf-header {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10mm;
+    margin: 0 0 5mm;
+    padding: 0 0 3mm;
+    border-bottom: 0.4mm solid #e3e5e9;
+  }
+
+  .pdf-brand {
+    display: flex;
+    align-items: center;
+    gap: 2mm;
+    color: #20232a;
+    font-size: 15pt;
+    font-weight: 600;
+    letter-spacing: -0.04em;
+  }
+
+  .pdf-brand svg {
+    width: 8mm;
+    height: 8mm;
+  }
+
+  .pdf-header-meta {
+    display: grid;
+    gap: 0.5mm;
+    color: #737782;
+    font-size: 7pt;
+    text-align: right;
+  }
+
+  .pdf-overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 49mm;
+    align-items: start;
+    gap: 9mm;
+  }
+
+  .pdf-eyebrow {
+    margin: 0;
+    color: #667085;
+    font-size: 7pt;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .pdf-overview h1 {
+    margin: 1mm 0 0;
+    color: #1d2433;
+    font-size: 25pt;
+    font-weight: 600;
+    letter-spacing: -0.045em;
+    line-height: 1.08;
+  }
+
+  .pdf-source {
+    margin: 1.5mm 0 0;
+    color: #69707d;
+    font-size: 8pt;
+  }
+
+  .pdf-verdict {
+    margin-top: 5mm;
+    padding-left: 3mm;
+    border-left: 0.8mm solid #2878c8;
+  }
+
+  .pdf-verdict h2 {
+    margin: 1mm 0;
+    color: #1d2433;
+    font-size: 13pt;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .pdf-verdict > p:last-child {
+    max-width: 180mm;
+    margin: 0;
+    color: #515967;
+    font-size: 8.5pt;
+    line-height: 1.55;
+  }
+
+  .pdf-score-card {
+    padding: 4mm;
+    border: 0.3mm solid #dce6f1;
+    border-radius: 2mm;
+    background: #f4f8fc !important;
+    break-inside: avoid;
+  }
+
+  .pdf-score-value {
+    margin: 1mm 0 0;
+    color: #173a62;
+    font-size: 31pt;
+    font-weight: 600;
+    letter-spacing: -0.06em;
+    line-height: 1.1;
+  }
+
+  .pdf-score-value span,
+  .pdf-score-breakdown small {
+    margin-left: 1mm;
+    color: #7a8492;
+    font-size: 9pt;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  .pdf-score-meter {
+    height: 2mm;
+    margin-top: 3mm;
+    overflow: hidden;
+    border-radius: 2mm;
+    background: #dce6f1 !important;
+  }
+
+  .pdf-score-meter span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #2878c8 !important;
+  }
+
+  .pdf-score-caption {
+    margin: 2mm 0 0;
+    color: #667085;
+    font-size: 7.5pt;
+  }
+
+  .pdf-preview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6mm;
+    margin: 5mm 0 0;
+    padding: 2mm 3mm;
+    border: 0.3mm solid #e3e5e9;
+    border-radius: 2mm;
+    break-inside: avoid;
+  }
+
+  .pdf-preview figcaption {
+    max-width: 35mm;
+    color: #667085;
+    font-size: 7pt;
+    font-weight: 500;
+  }
+
+  .pdf-preview img {
+    display: block;
+    width: auto;
+    max-width: 145mm;
+    height: 45mm;
+    object-fit: contain;
+    object-position: center;
+  }
+
+  .pdf-score-breakdown {
+    margin-top: 5mm;
+  }
+
+  .pdf-section-heading {
+    margin: 0 0 2.5mm;
+  }
+
+  .pdf-section-heading h2 {
+    margin: 0.5mm 0 0;
+    color: #1d2433;
+    font-size: 13pt;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+  }
+
+  .pdf-score-breakdown ul {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2mm;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pdf-score-breakdown li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2mm;
+    min-width: 0;
+    padding: 2mm 2.5mm;
+    border: 0.25mm solid #e3e5e9;
+    border-radius: 1.5mm;
+    background: #fff !important;
+  }
+
+  .pdf-score-breakdown li span {
+    color: #596170;
+    font-size: 7pt;
+    line-height: 1.3;
+  }
+
+  .pdf-score-breakdown li strong {
+    flex: none;
+    color: #24354a;
+    font-size: 9pt;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .pdf-findings,
+  .pdf-actions,
+  .pdf-strengths {
+    margin-top: 8mm;
+  }
+
+  .pdf-findings {
+    break-before: page;
+  }
+
+  .pdf-finding {
+    margin: 0 0 3mm;
+    padding: 3mm 3.5mm;
+    border: 0.3mm solid #e0e4ea;
+    border-radius: 2mm;
+    background: #fff !important;
+    list-style: none;
+    break-inside: avoid-page;
+  }
+
+  .pdf-findings > ol {
+    margin: 0;
+    padding: 0;
+  }
+
+  .pdf-finding-heading {
+    display: flex;
+    align-items: flex-start;
+    gap: 2.5mm;
+  }
+
+  .pdf-finding-number {
+    display: grid;
+    width: 7mm;
+    height: 7mm;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    background: #f0f3f7 !important;
+    color: #596170;
+    font-size: 7pt;
+    font-weight: 600;
+  }
+
+  .pdf-finding-heading > div {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .pdf-finding-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2mm;
+    margin: 0;
+    color: #69707d;
+    font-size: 7pt;
+  }
+
+  .pdf-severity {
+    padding: 0.5mm 1.5mm;
+    border-radius: 5mm;
+    font-weight: 600;
+  }
+
+  .pdf-severity-critical {
+    background: #fcebea !important;
+    color: #a3342d !important;
+  }
+
+  .pdf-severity-major {
+    background: #fff1df !important;
+    color: #99500b !important;
+  }
+
+  .pdf-severity-minor {
+    background: #f0f2f5 !important;
+    color: #596170 !important;
+  }
+
+  .pdf-severity-praise {
+    background: #e7f5ed !important;
+    color: #24744d !important;
+  }
+
+  .pdf-finding h3 {
+    margin: 1mm 0 0;
+    color: #1d2433;
+    font-size: 10pt;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .pdf-location {
+    margin: 0.5mm 0 0;
+    color: #69707d;
+    font-size: 7pt;
+  }
+
+  .pdf-finding-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr);
+    gap: 4mm;
+    margin: 2.5mm 0 0 9.5mm;
+  }
+
+  .pdf-finding-analysis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2mm 4mm;
+  }
+
+  .pdf-finding-analysis p,
+  .pdf-recommendation p {
+    margin: 0;
+    color: #515967;
+    font-size: 7.5pt;
+    line-height: 1.4;
+  }
+
+  .pdf-finding-analysis strong,
+  .pdf-recommendation strong {
+    display: block;
+    margin-bottom: 0.5mm;
+    color: #27364a;
+    font-size: 7pt;
+    font-weight: 600;
+  }
+
+  .pdf-recommendation {
+    display: grid;
+    align-content: start;
+    gap: 2mm;
+    padding: 2.5mm;
+    border-left: 0.7mm solid #2878c8;
+    border-radius: 0 1.5mm 1.5mm 0;
+    background: #f3f7fb !important;
+  }
+
+  .pdf-actions ol,
+  .pdf-strengths ul {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3mm;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pdf-actions li {
+    display: flex;
+    align-items: flex-start;
+    gap: 2mm;
+    padding: 3mm;
+    border: 0.3mm solid #e0e4ea;
+    border-radius: 2mm;
+    break-inside: avoid;
+  }
+
+  .pdf-actions li span {
+    color: #2878c8;
+    font-size: 8pt;
+    font-weight: 600;
+  }
+
+  .pdf-actions li p,
+  .pdf-strengths li {
+    margin: 0;
+    color: #414956;
+    font-size: 7.5pt;
+    line-height: 1.45;
+  }
+
+  .pdf-strengths li {
+    padding: 2.5mm 3mm;
+    border-left: 0.7mm solid #39966b;
+    background: #f3f8f5 !important;
+    break-inside: avoid;
+  }
+
+  .pdf-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 5mm;
+    margin-top: 8mm;
+    padding-top: 2mm;
+    border-top: 0.3mm solid #e3e5e9;
+    color: #828894;
+    font-size: 6.5pt;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .pdf-report a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+}
+
+@property --search-sweep-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes landing-search-sweep {
+  to {
+    --search-sweep-angle: 360deg;
+  }
+}
+
+.lumen-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--color-muted) 0%,
+    var(--color-ink) 50%,
+    var(--color-muted) 100%
+  );
+  background-size: 200% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: lumen-shimmer 2.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lumen-enter,
+  .lumen-enter-2,
+  .lumen-enter-3,
+  .lumen-enter-4,
+  .lumen-shimmer,
+  .landing-search-sheen::before,
+  .landing-grid-background::before {
+    animation: none;
+    filter: none;
+    transform: none;
+    color: inherit;
+    background: none;
+  }
+}

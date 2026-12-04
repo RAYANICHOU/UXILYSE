@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "UXify",
+      "hasCanvas": false,
+      "bodyTextLen": 611,
+      "bodyTextHash": "b4b355a2addada1220ede370a0ac3e8a175692eee2504c09c5dd7ca3a6a0157a",
+      "bodyTextPrefix": "UXify Tarifs Audit UX/UI Voyez clair. L'œil d'un expert, en quel",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "UXify",
+      "hasCanvas": false,
+      "bodyTextLen": 611,
+      "bodyTextHash": "b4b355a2addada1220ede370a0ac3e8a175692eee2504c09c5dd7ca3a6a0157a",
+      "bodyTextPrefix": "UXify Tarifs Audit UX/UI Voyez clair. L'œil d'un expert, en quel",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

@@ -1,0 +1,369 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { isAdminConfigValid } from "@/lib/admin-config";
+import { getSql } from "@/lib/db";
+import type { AuditReport, SiteAudit } from "@/lib/audit-types";
+
+const ADMIN_COOKIE = "__Host-uxilyse-admin";
+const SESSION_SECONDS = 8 * 60 * 60;
+const PAGE_SIZE = 50;
+
+const LoginSchema = z.object({
+  username: z.string().trim().min(1).max(80),
+  password: z.string().min(1).max(256),
+});
+const UpdateCredentialsSchema = z.object({
+  currentPassword: z.string().min(1).max(256),
+  username: z.string().trim().min(3).max(80),
+  newPassword: z.string().min(12).max(256),
+});
+const DashboardSchema = z.object({
+  section: z.enum(["audits", "messages"]).default("audits"),
+  offset: z.number().int().min(0).max(100_000).default(0),
+});
+
+export type AdminAuditItem = {
+  id: string;
+  url: string | null;
+  imageCount: number;
+  status: "pending" | "succeeded" | "failed";
+  durationMs: number | null;
+  score: number | null;
+  productName: string | null;
+  report: AuditReport | null;
+  site: SiteAudit | null;
+  errorKind: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+};
+
+export type AdminMessageItem = {
+  id: string;
+  source: "contact" | "designer";
+  name: string | null;
+  email: string | null;
+  message: string;
+  designerId: string | null;
+  createdAt: string;
+};
+
+export type AdminDashboardData = {
+  counts: { audits: number; successfulAudits: number; messages: number };
+  section: "audits" | "messages";
+  offset: number;
+  pageSize: number;
+  items: AdminAuditItem[] | AdminMessageItem[];
+};
+
+function isAdminConfigured() {
+  return isAdminConfigValid(process.env.ADMIN_PASSWORD, process.env.ADMIN_SESSION_SECRET);
+}
+
+function bootstrapUsername() {
+  return process.env.ADMIN_USERNAME?.trim() || "admin";
+}
+
+function bootstrapPassword() {
+  return process.env.ADMIN_PASSWORD;
+}
+
+async function sessionSecret() {
+  const configured = process.env.ADMIN_SESSION_SECRET;
+  if (configured && configured.length >= 32) return configured;
+  const globalRef = globalThis as typeof globalThis & { __uxilyseAdminSecret__?: string };
+  if (!globalRef.__uxilyseAdminSecret__) {
+    const { randomBytes } = await import("node:crypto");
+    globalRef.__uxilyseAdminSecret__ = randomBytes(32).toString("hex");
+  }
+  return globalRef.__uxilyseAdminSecret__;
+}
+
+async function getCredentialRecord() {
+  const sql = await getSql();
+  const [record] = await sql<{
+    username: string;
+    password_hash: string;
+    password_salt: string;
+  }>`
+    select username, password_hash, password_salt
+    from admin_credentials
+    where id = 'admin'
+  `;
+  return record ?? null;
+}
+
+async function hashPassword(password: string, salt: string) {
+  const { scryptSync } = await import("node:crypto");
+  return scryptSync(password, salt, 64).toString("hex");
+}
+
+async function passwordMatches(password: string, salt: string, passwordHash: string) {
+  const { timingSafeEqual } = await import("node:crypto");
+  const actual = Buffer.from(await hashPassword(password, salt), "hex");
+  const expected = Buffer.from(passwordHash, "hex");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+async function credentialMatches(username: string, password: string) {
+  const record = await getCredentialRecord();
+  if (record) {
+    return (
+      (await secureEqual(username, record.username)) &&
+      passwordMatches(password, record.password_salt, record.password_hash)
+    );
+  }
+
+  const initialPassword = bootstrapPassword();
+  if (!initialPassword || !(await secureEqual(username, bootstrapUsername()))) return false;
+  return secureEqual(password, initialPassword);
+}
+
+async function persistCredentials(username: string, password: string) {
+  const { randomBytes } = await import("node:crypto");
+  const salt = randomBytes(16).toString("hex");
+  const passwordHash = await hashPassword(password, salt);
+  const sql = await getSql();
+  await sql`
+    insert into admin_credentials (id, username, password_hash, password_salt)
+    values ('admin', ${username}, ${passwordHash}, ${salt})
+    on conflict (id) do update
+      set username = excluded.username,
+          password_hash = excluded.password_hash,
+          password_salt = excluded.password_salt,
+          updated_at = current_timestamp
+  `;
+}
+
+async function sign(payload: string, secret: string): Promise<string> {
+  const { createHmac } = await import("node:crypto");
+  return createHmac("sha256", secret).update(payload).digest("base64url");
+}
+
+async function secureEqual(left: string, right: string): Promise<boolean> {
+  const { createHash, timingSafeEqual } = await import("node:crypto");
+  const leftHash = createHash("sha256").update(left).digest();
+  const rightHash = createHash("sha256").update(right).digest();
+  return timingSafeEqual(leftHash, rightHash);
+}
+
+async function hasAdminSession(): Promise<boolean> {
+  if (!isAdminConfigured()) return false;
+  const { getCookie } = await import("@tanstack/react-start/server");
+  const value = getCookie(ADMIN_COOKIE);
+  if (!value) return false;
+
+  const [expiresAt, nonce, signature, extra] = value.split(".");
+  if (!expiresAt || !nonce || !signature || extra !== undefined) return false;
+  const expiry = Number(expiresAt);
+  if (!Number.isSafeInteger(expiry) || expiry <= Math.floor(Date.now() / 1000)) return false;
+
+  const expected = await sign(`${expiresAt}.${nonce}`, await sessionSecret());
+  return secureEqual(signature, expected);
+}
+
+async function assertSameSite() {
+  const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+  assertSameSiteRequest();
+}
+
+export const getAdminStatus = createServerFn({ method: "GET" }).handler(async () => {
+  const { setResponseHeader } = await import("@tanstack/react-start/server");
+  setResponseHeader("Cache-Control", "private, no-store");
+  return {
+    configured: isAdminConfigured(),
+    authenticated: await hasAdminSession(),
+  };
+});
+
+export const loginAdmin = createServerFn({ method: "POST" })
+  .validator((input: unknown) => LoginSchema.parse(input))
+  .handler(async ({ data }) => {
+    await assertSameSite();
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    if (!isAdminConfigured()) {
+      throw new Error(
+        "L'accès administrateur n'est pas configuré côté serveur. Ajoutez ADMIN_PASSWORD et ADMIN_SESSION_SECRET.",
+      );
+    }
+
+    if (!(await credentialMatches(data.username, data.password))) {
+      throw new Error("Mot de passe incorrect.");
+    }
+
+    const record = await getCredentialRecord();
+    if (!record) await persistCredentials(data.username, data.password);
+
+    const expiresAt = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
+    const { randomUUID } = await import("node:crypto");
+    const payload = `${expiresAt}.${randomUUID()}`;
+    const token = `${payload}.${await sign(payload, await sessionSecret())}`;
+    const { setCookie } = await import("@tanstack/react-start/server");
+    setCookie(ADMIN_COOKIE, token, {
+      path: "/",
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      maxAge: SESSION_SECONDS,
+    });
+    const updatedRecord = await getCredentialRecord();
+    return { authenticated: true, username: updatedRecord?.username ?? data.username };
+  });
+
+export const getAdminSettings = createServerFn({ method: "GET" }).handler(async () => {
+  await assertSameSite();
+  if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+  const { setResponseHeader } = await import("@tanstack/react-start/server");
+  setResponseHeader("Cache-Control", "private, no-store");
+  const record = await getCredentialRecord();
+  return { username: record?.username ?? bootstrapUsername() };
+});
+
+export const updateAdminCredentials = createServerFn({ method: "POST" })
+  .validator((input: unknown) => UpdateCredentialsSchema.parse(input))
+  .handler(async ({ data }) => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const record = await getCredentialRecord();
+    if (!(await credentialMatches(record?.username ?? bootstrapUsername(), data.currentPassword))) {
+      throw new Error("Le mot de passe actuel est incorrect.");
+    }
+    if (process.env.NODE_ENV === "production" && data.newPassword.length < 16) {
+      throw new Error(
+        "En production, le nouveau mot de passe doit contenir au moins 16 caractères.",
+      );
+    }
+
+    await persistCredentials(data.username, data.newPassword);
+    return { username: data.username };
+  });
+
+export const logoutAdmin = createServerFn({ method: "POST" }).handler(async () => {
+  await assertSameSite();
+  const { setCookie } = await import("@tanstack/react-start/server");
+  setCookie(ADMIN_COOKIE, "", {
+    path: "/",
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict",
+    maxAge: 0,
+  });
+  return { authenticated: false };
+});
+
+export const getAdminDashboard = createServerFn({ method: "GET" })
+  .validator((input: unknown) => DashboardSchema.parse(input))
+  .handler(async ({ data }): Promise<AdminDashboardData> => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const sql = await getSql();
+    await sql`delete from audit_requests where created_at < current_timestamp - interval '90 days'`;
+
+    const [counts] = await sql<{
+      audits: number;
+      successful_audits: number;
+      messages: number;
+    }>`
+      select
+        (select count(*)::int from audit_requests) as audits,
+        (select count(*)::int from audit_requests where status = 'succeeded') as successful_audits,
+        (
+          (select count(*) from contact_requests) +
+          (select count(*) from designer_contact_requests)
+        )::int as messages
+    `;
+
+    if (data.section === "audits") {
+      const items = await sql<{
+        id: string;
+        url: string | null;
+        image_count: number;
+        status: AdminAuditItem["status"];
+        duration_ms: number | null;
+        score: number | null;
+        product_name: string | null;
+        report: AuditReport | null;
+        site: SiteAudit | null;
+        error_kind: string | null;
+        error_message: string | null;
+        created_at: string;
+      }>`
+        select id, url, image_count, status, duration_ms, score, product_name, report, site,
+          error_kind, error_message, created_at::text
+        from audit_requests
+        order by created_at desc, id desc
+        limit ${PAGE_SIZE} offset ${data.offset}
+      `;
+      return {
+        counts: {
+          audits: counts?.audits ?? 0,
+          successfulAudits: counts?.successful_audits ?? 0,
+          messages: counts?.messages ?? 0,
+        },
+        section: data.section,
+        offset: data.offset,
+        pageSize: PAGE_SIZE,
+        items: items.map((item) => ({
+          id: item.id,
+          url: item.url,
+          imageCount: item.image_count,
+          status: item.status,
+          durationMs: item.duration_ms,
+          score: item.score,
+          productName: item.product_name,
+          report: item.report,
+          site: item.site,
+          errorKind: item.error_kind,
+          errorMessage: item.error_message,
+          createdAt: item.created_at,
+        })),
+      };
+    }
+
+    const items = await sql<{
+      id: string;
+      source: AdminMessageItem["source"];
+      name: string | null;
+      email: string | null;
+      message: string;
+      designer_id: string | null;
+      created_at: string;
+    }>`
+      select id, source, name, email, message, designer_id, created_at::text
+      from (
+        select id, 'contact'::text as source, name, email, message,
+          null::text as designer_id, created_at
+        from contact_requests
+        union all
+        select id, 'designer'::text as source, null::text as name, email, message,
+          designer_id, created_at
+        from designer_contact_requests
+      ) as messages
+      order by created_at desc, id desc
+      limit ${PAGE_SIZE} offset ${data.offset}
+    `;
+    return {
+      counts: {
+        audits: counts?.audits ?? 0,
+        successfulAudits: counts?.successful_audits ?? 0,
+        messages: counts?.messages ?? 0,
+      },
+      section: data.section,
+      offset: data.offset,
+      pageSize: PAGE_SIZE,
+      items: items.map((item) => ({
+        id: item.id,
+        source: item.source,
+        name: item.name,
+        email: item.email,
+        message: item.message,
+        designerId: item.designer_id,
+        createdAt: item.created_at,
+      })),
+    };
+  });

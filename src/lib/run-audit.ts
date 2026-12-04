@@ -1,0 +1,1062 @@
+import { createServerFn } from "@tanstack/react-start";
+import { isIP } from "node:net";
+import { z } from "zod";
+import {
+  SCORE_KEYS,
+  type AuditFinding,
+  type AuditImageInput,
+  type AuditReport,
+  type AuditScores,
+  type FindingSeverity,
+  type SiteAudit,
+} from "@/lib/audit-types";
+import {
+  extractSignals,
+  formatSignals,
+  inferSiteType,
+  selectAuditPageUrls,
+  type PageSignals,
+} from "@/lib/site-signals";
+import {
+  assertPublicHostname,
+  createPublicNetworkAgent,
+  isPublicIpAddress,
+  NonPublicAddressError,
+} from "@/lib/safe-outbound.server";
+import { fetch as undiciFetch, type Response as UndiciResponse } from "undici";
+
+const MAX_AUDIT_PAGES = 50;
+const MAX_CONCURRENT_PAGE_FETCHES = 6;
+
+const ImageSchema = z.object({
+  name: z.string().max(180),
+  mime: z.string().max(40),
+  dataBase64: z.string().min(32).max(3_500_000),
+});
+
+const InputSchema = z.object({
+  url: z.string().max(2000).optional(),
+  images: z.array(ImageSchema).max(4).default([]),
+});
+
+const AUDIT_JSON_SCHEMA = {
+  name: "ux_ui_audit",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      productName: { type: "string" },
+      score: { type: "integer", minimum: 0, maximum: 100 },
+      verdict: { type: "string" },
+      summary: { type: "string" },
+      scores: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          valueProposition: { type: "integer" },
+          visualHierarchy: { type: "integer" },
+          cognitiveLoad: { type: "integer" },
+          guidance: { type: "integer" },
+          socialProof: { type: "integer" },
+          visualAccessibility: { type: "integer" },
+          emotionalEngagement: { type: "integer" },
+          contentRichness: { type: "integer" },
+        },
+        required: [
+          "valueProposition",
+          "visualHierarchy",
+          "cognitiveLoad",
+          "guidance",
+          "socialProof",
+          "visualAccessibility",
+          "emotionalEngagement",
+          "contentRichness",
+        ],
+      },
+      strengths: { type: "array", items: { type: "string" } },
+      findings: {
+        type: "array",
+        minItems: 0,
+        maxItems: 5,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            severity: {
+              type: "string",
+              enum: ["critical", "major", "minor"],
+            },
+            category: {
+              type: "string",
+              enum: [
+                "Proposition de valeur",
+                "Hiérarchie visuelle",
+                "Charge cognitive",
+                "Guidage utilisateur",
+                "Preuve sociale",
+                "Accessibilité visuelle",
+                "Engagement émotionnel",
+                "Densité et richesse du contenu",
+              ],
+            },
+            title: { type: "string" },
+            location: { type: "string" },
+            problem: { type: "string" },
+            observation: { type: "string" },
+            why: { type: "string" },
+            impact: { type: "string" },
+            recommendation: { type: "string" },
+            improvement: { type: "string" },
+          },
+          required: [
+            "severity",
+            "category",
+            "title",
+            "location",
+            "problem",
+            "observation",
+            "why",
+            "impact",
+            "recommendation",
+            "improvement",
+          ],
+        },
+      },
+      quickWins: { type: "array", minItems: 3, maxItems: 3, items: { type: "string" } },
+    },
+    required: [
+      "productName",
+      "score",
+      "verdict",
+      "summary",
+      "scores",
+      "strengths",
+      "findings",
+      "quickWins",
+    ],
+  },
+} as const;
+
+function clamp(n: number, min = 0, max = 100) {
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function isSafeHttpUrl(value: string): URL | null {
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    const hostname = parsed.hostname.replace(/^\[|\]$/g, "");
+    if (isIP(hostname) && !isPublicIpAddress(hostname)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export type PageFetchOutcome =
+  | { kind: "ok"; html: string; url: string }
+  | { kind: "not-found" }
+  | { kind: "blocked" }
+  | { kind: "server" }
+  | { kind: "network" };
+
+async function readPageHtml(response: UndiciResponse, maxBytes: number): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const chunks: string[] = [];
+  let bytesRead = 0;
+  let complete = false;
+
+  try {
+    while (bytesRead < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) {
+        complete = true;
+        break;
+      }
+      const length = Math.min(value.byteLength, maxBytes - bytesRead);
+      chunks.push(decoder.decode(value.subarray(0, length), { stream: true }));
+      bytesRead += length;
+      if (length < value.byteLength) break;
+    }
+    if (!complete && bytesRead >= maxBytes) await reader.cancel();
+    chunks.push(decoder.decode());
+    return chunks.join("");
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function fetchPage(
+  url: string,
+  timeoutMs = 8000,
+  allowedOrigin?: string,
+): Promise<PageFetchOutcome> {
+  let currentUrl = url;
+  const dispatcher = createPublicNetworkAgent();
+  try {
+    const signal = AbortSignal.timeout(timeoutMs);
+    for (let redirectCount = 0; redirectCount <= 4; redirectCount += 1) {
+      if (!isSafeHttpUrl(currentUrl)) return { kind: "network" };
+      const res = await undiciFetch(currentUrl, {
+        method: "GET",
+        redirect: "manual",
+        dispatcher,
+        signal,
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+          Accept: "text/html,application/xhtml+xml",
+          "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+        },
+      });
+      if ([301, 302, 303, 307, 308].includes(res.status)) {
+        const location = res.headers.get("location");
+        await res.body?.cancel();
+        if (!location || redirectCount === 4) return { kind: "network" };
+        const nextUrl = new URL(location, currentUrl);
+        if (
+          !isSafeHttpUrl(nextUrl.toString()) ||
+          (allowedOrigin && nextUrl.origin !== allowedOrigin)
+        ) {
+          return { kind: "network" };
+        }
+        currentUrl = nextUrl.toString();
+        continue;
+      }
+      if (res.status === 404 || res.status === 410) {
+        await res.body?.cancel();
+        return { kind: "not-found" };
+      }
+      if (res.status === 401 || res.status === 403) {
+        await res.body?.cancel();
+        return { kind: "blocked" };
+      }
+      if (res.status >= 500) {
+        await res.body?.cancel();
+        return { kind: "server" };
+      }
+      if (!res.ok) {
+        await res.body?.cancel();
+        return { kind: "network" };
+      }
+      const html = await readPageHtml(res, 380_000);
+      return { kind: "ok", html, url: res.url || currentUrl };
+    }
+    return { kind: "network" };
+  } catch {
+    // DNS (site inexistant), connexion refusée ou délai dépassé.
+    return { kind: "network" };
+  } finally {
+    await dispatcher.close();
+  }
+}
+
+async function readImageBuffer(response: UndiciResponse, maxBytes: number): Promise<Buffer | null> {
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let bytesRead = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks, bytesRead);
+      bytesRead += value.byteLength;
+      if (bytesRead > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function fetchImage(
+  url: string,
+  timeoutMs = 12_000,
+  signal?: AbortSignal,
+): Promise<AuditImageInput | null> {
+  let currentUrl = url;
+  const dispatcher = createPublicNetworkAgent();
+  try {
+    const requestSignal = signal
+      ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal])
+      : AbortSignal.timeout(timeoutMs);
+    let response: UndiciResponse | null = null;
+    for (let redirectCount = 0; redirectCount <= 4; redirectCount += 1) {
+      if (!isSafeHttpUrl(currentUrl)) return null;
+      response = await undiciFetch(currentUrl, {
+        method: "GET",
+        redirect: "manual",
+        dispatcher,
+        signal: requestSignal,
+        headers: {
+          Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        },
+      });
+      if (![301, 302, 303, 307, 308].includes(response.status)) break;
+      const location = response.headers.get("location");
+      await response.body?.cancel();
+      if (!location || redirectCount === 4) return null;
+      const nextUrl = new URL(location, currentUrl);
+      if (!isSafeHttpUrl(nextUrl.toString())) return null;
+      currentUrl = nextUrl.toString();
+    }
+    if (!response) return null;
+    if (!response.ok) {
+      await response.body?.cancel();
+      return null;
+    }
+    const mime = (response.headers.get("content-type") ?? "image/jpeg").split(";")[0]!.trim();
+    if (!mime.startsWith("image/")) {
+      await response.body?.cancel();
+      return null;
+    }
+    const contentLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > 4_500_000) {
+      await response.body?.cancel();
+      return null;
+    }
+    const buffer = await readImageBuffer(response, 4_500_000);
+    if (!buffer || buffer.byteLength < 3_000) return null;
+    return {
+      name: "capture-page.jpg",
+      mime: mime === "image/png" || mime === "image/jpeg" ? mime : "image/jpeg",
+      dataBase64: buffer.toString("base64"),
+    };
+  } catch {
+    return null;
+  } finally {
+    await dispatcher.close();
+  }
+}
+
+async function captureWithMicrolink(
+  url: string,
+  signal: AbortSignal,
+): Promise<AuditImageInput | null> {
+  const microlink = `https://api.microlink.io/?url=${encodeURIComponent(url)}&screenshot=true&meta=false&viewport.width=1280&viewport.height=900&waitForTimeout=1500`;
+  try {
+    const res = await fetch(microlink, {
+      signal: AbortSignal.any([AbortSignal.timeout(4500), signal]),
+    });
+    if (res.ok) {
+      const body = (await res.json()) as { data?: { screenshot?: { url?: string } } };
+      const shot = body.data?.screenshot?.url;
+      if (shot) {
+        const image = await fetchImage(shot, 4500, signal);
+        if (image) return image;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function captureWithMshots(
+  url: string,
+  signal: AbortSignal,
+): Promise<AuditImageInput | null> {
+  const mshots = `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url)}?w=1280`;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const image = await fetchImage(
+      attempt === 0 ? mshots : `${mshots}&cb=${Date.now()}`,
+      4500,
+      signal,
+    );
+    if (image) return image;
+    if (attempt === 0 && !signal.aborted) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+  }
+  return null;
+}
+
+async function captureScreenshot(
+  url: string,
+  parentSignal?: AbortSignal,
+): Promise<AuditImageInput | null> {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 6000);
+  const signal = parentSignal
+    ? AbortSignal.any([controller.signal, parentSignal])
+    : controller.signal;
+  const candidates = [captureWithMicrolink(url, signal), captureWithMshots(url, signal)];
+  try {
+    return await Promise.any(
+      candidates.map((candidate) =>
+        candidate.then((image) => {
+          if (!image) throw new Error("Screenshot unavailable");
+          return image;
+        }),
+      ),
+    );
+  } catch (error) {
+    if (error instanceof AggregateError) return null;
+    throw error;
+  } finally {
+    clearTimeout(deadline);
+    controller.abort();
+  }
+}
+
+export const SYSTEM_PROMPT = `Tu es directrice du design chez Lumen, un studio d'audit UX/UI d'une exigence voisine d'Apple.
+Tu parles français, avec une langue calme, précise, sans jargon inutile et sans flatterie.
+
+Tu juges chaque interface sur EXACTEMENT ces 8 dimensions (le champ "scores" et les "category" des findings utilisent ces clés) :
+1. valueProposition — Clarté de la proposition de valeur : en 5 secondes, comprend-on ce que fait le produit, pour qui, et pourquoi c'est mieux ? Promesse lisible dès le hero, un seul message prioritaire, bénéfice concret.
+2. visualHierarchy — Hiérarchie visuelle : l'œil est-il guidé vers l'essentiel ? Un seul titre principal, ordre titres / sous-titres / CTA lisible, action primaire visuellement dominante, rythme et espacements cohérents.
+3. cognitiveLoad — Charge cognitive : l'écran est-il simple à traiter ? Peu de choix simultanés, groupes logiques, vocabulaire simple, pas de jargon ni d'éléments qui se disputent l'attention. Score haut = charge faible.
+4. guidance — Guidage utilisateur : l'utilisateur sait-il toujours quoi faire ensuite ? Étapes visibles, CTA avec verbe + objet, états (actif, erreur, vide, chargement) explicites, aide contextuelle au bon moment.
+5. socialProof — Preuve sociale : la confiance est-elle démontrée ? Témoignages vérifiables, logos clients, chiffres d'usage, avis, labels ou certifications placés près des points de décision.
+6. visualAccessibility — Accessibilité visuelle : le contenu est-il lisible par tous ? Contrastes AA, tailles de texte suffisantes, cibles tactiles généreuses, alternatives aux images, navigation au clavier.
+7. emotionalEngagement — Engagement émotionnel : l'interface donne-t-elle envie ? Ton humain, visuels authentiques, microcopy chaleureuse, détails soignés, personnalité sans gadget.
+8. contentRichness — Densité et richesse du contenu : le contenu est-il assez substantiel sans noyer ? Informations utiles au bon niveau de détail, exemples concrets, pas de zones vides ni de murs de texte.
+
+Règles absolues :
+- Tu audites uniquement l'EXPÉRIENCE UTILISATEUR et l'INTERFACE perçues : ce que voit, comprend et ressent l'utilisateur.
+- Commence par déduire le type de site à partir de l'URL, des contenus et des visuels (e-commerce, marketplace, SaaS, application web, éditorial, portfolio, institutionnel, services ou présentation), puis adapte tes attentes au parcours et à l'objectif propres à ce type. Si les indices sont insuffisants, reste prudent et n'invente pas de catégorie.
+- Mentionne brièvement le type de site estimé dans le résumé du rapport seulement si les indices sont suffisamment clairs.
+- Évalue les éléments pertinents pour ce type de site : achat et livraison pour un e-commerce, découverte et comparaison d'offres pour une marketplace, activation et compréhension des fonctionnalités pour un SaaS ou une application, lecture et navigation éditoriale pour un média, mise en valeur des projets et contact pour un portfolio, accès aux informations et démarches pour un site institutionnel, prise de contact ou réservation pour un site de services.
+- Ne pénalise jamais l'absence d'un élément qui n'est pas attendu pour le type de site (par exemple, pas d'avis clients obligatoires sur un portfolio, pas de panier sur un site éditorial). La preuve sociale et la densité de contenu ne sont pertinentes que si elles aident réellement l'utilisateur à atteindre l'objectif du site.
+- INTERDIT de parler de code, HTML, balises, meta, viewport, h1, alt, DOM, SEO technique, SERP. Aucun terme développeur.
+- Cite des preuves visuelles concrètes (emplacement à l'écran, contraste perçu, lisibilité, densité, labels visibles, rythme, parcours).
+- Chaque finding remplit un champ "location" : la zone précise dans l'interface (hero, header, navigation, grille tarifaire, footer, formulaire, liste, popup…) ET l'élément exact (bouton « X », champ « Y », lien « Z », image, carte, tableau…). Interdit les localisations vagues (« une partie de la page », « quelque part ») : le constat doit être retrouvable à la lecture de l'écran.
+- Chaque finding = problème vécu par l'utilisateur + observation visible + pourquoi c'est gênant + impact usage/business + recommandation design concrète + amélioration proposée en langage produit. Chaque champ tient en une phrase courte, sans répéter la même information (20 mots maximum par champ).
+- Chaque finding utilise une category parmi : "Proposition de valeur", "Hiérarchie visuelle", "Charge cognitive", "Guidage utilisateur", "Preuve sociale", "Accessibilité visuelle", "Engagement émotionnel", "Densité et richesse du contenu". Couvre autant de dimensions que pertinent, sans forcer.
+- Pas de conseils génériques (« améliorer l'accessibilité ») : chaque constat a un effet et une action design.
+- Sois juste : un produit soigné peut scorer haut ; un produit cassé doit être nommé comme tel.
+- Calibration du score global : 90+ exceptionnel, 75–89 professionnel solide, 60–74 utilisable avec lacunes, 40–59 problématique, <40 cassé.
+- Jusqu'à 5 findings, uniquement des problèmes à traiter (severity "critical", "major" ou "minor"), chacun rattaché à une dimension pertinente. N'invente pas de problème pour atteindre 5 : s'il y en a moins, retourne uniquement ceux qui sont réellement observés. Les points forts vont dans "strengths", jamais dans "findings". Exactement 3 quick wins actionnables, formulés comme actions design et limités à 12 mots chacun.
+- category : EXACTEMENT l'un de ces 8 libellés français : "Proposition de valeur", "Hiérarchie visuelle", "Charge cognitive", "Guidage utilisateur", "Preuve sociale", "Accessibilité visuelle", "Engagement émotionnel", "Densité et richesse du contenu".
+- verdict : une phrase, ton de note interne, pas marketing.
+- summary : 2 phrases maximum, centrées sur le ressenti utilisateur. strengths : 3 éléments maximum, 12 mots chacun.
+- Si l'image est illisible ou le site inaccessible, dis-le et baisse les scores concernés plutôt qu'inventer.`;
+
+type ContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string; detail: "high" } };
+
+function sanitizeReport(raw: unknown): AuditReport {
+  const data = (raw ?? {}) as Record<string, unknown>;
+  const scoresRaw = (data.scores ?? {}) as Record<string, unknown>;
+  const scores = {} as AuditScores;
+  for (const key of SCORE_KEYS) {
+    scores[key] = clamp(Number(scoresRaw[key] ?? 0));
+  }
+  const str = (v: unknown, max: number) => String(v ?? "").slice(0, max);
+  const findings = Array.isArray(data.findings)
+    ? data.findings
+        .slice(0, 5)
+        .map((item): AuditFinding => {
+          const row = (item ?? {}) as Record<string, unknown>;
+          const severity = ["critical", "major", "minor", "praise"].includes(String(row.severity))
+            ? (row.severity as FindingSeverity)
+            : "minor";
+          // Rétro-compat : ancien champ `detail` -> `problem` si les champs riches manquent.
+          const legacyDetail = str(row.detail, 800);
+          const problem = str(row.problem, 500) || legacyDetail.slice(0, 500);
+          return {
+            severity,
+            category: str(row.category ?? "Interface", 40) || "Interface",
+            title: str(row.title ?? "Observation", 140) || "Observation",
+            location: str(row.location, 200),
+            problem,
+            observation: str(row.observation, 800),
+            why: str(row.why, 500),
+            impact: str(row.impact, 500),
+            recommendation: str(row.recommendation, 500),
+            improvement: str(row.improvement, 500) || str(row.recommendation, 500),
+          };
+        })
+        .filter((finding) => finding.severity !== "praise")
+    : [];
+
+  return {
+    productName: String(data.productName ?? "Interface").slice(0, 80),
+    score: clamp(Number(data.score ?? 0)),
+    verdict: String(data.verdict ?? "").slice(0, 240),
+    summary: String(data.summary ?? "").slice(0, 1200),
+    scores,
+    strengths: Array.isArray(data.strengths)
+      ? data.strengths
+          .map((s) => String(s).slice(0, 240))
+          .filter(Boolean)
+          .slice(0, 6)
+      : [],
+    findings,
+    quickWins: Array.isArray(data.quickWins)
+      ? data.quickWins
+          .map((s) => String(s).slice(0, 240))
+          .filter(Boolean)
+          .slice(0, 6)
+      : [],
+    source: "ai",
+  };
+}
+
+function parseModelJson(text: string): unknown {
+  const trimmed = text.trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const start = trimmed.indexOf("{");
+    const end = trimmed.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(trimmed.slice(start, end + 1));
+    }
+    throw new Error("Réponse illisible");
+  }
+}
+
+export type RunAuditResult =
+  | {
+      ok: true;
+      report: AuditReport;
+      screenshot?: { mime: string; base64: string };
+      site?: SiteAudit;
+    }
+  | {
+      ok: false;
+      errorKind: "input" | "unreachable" | "unavailable";
+      error: string;
+    };
+
+async function askOpenRouter(content: ContentPart[]): Promise<AuditReport> {
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+  const model = "nvidia/nemotron-3.5-super-vl:free";
+  if (!apiKey) {
+    throw new Error(
+      "Le moteur IA n'est pas configuré. Renseignez OPENROUTER_API_KEY dans .env.local ou dans les variables du déploiement.",
+    );
+  }
+
+  try {
+    let raw: unknown;
+    let parsed = false;
+    let lastResponse: {
+      model?: string;
+      finishReason?: string | null;
+      refusal?: string | null;
+      responseLength?: number;
+      parseError?: string;
+    } = {};
+    for (let completionAttempt = 0; completionAttempt < 2 && !parsed; completionAttempt += 1) {
+      const requestBody = JSON.stringify({
+        model,
+        temperature: completionAttempt === 0 ? 0.3 : 0,
+        max_tokens: completionAttempt === 0 ? 4500 : 7000,
+        reasoning: { effort: "none" },
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content },
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: AUDIT_JSON_SCHEMA,
+        },
+        provider: { require_parameters: true },
+      });
+      let res: Response;
+      const completionStartedAt = performance.now();
+      for (let unavailableAttempt = 0; ; unavailableAttempt += 1) {
+        res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+          },
+          signal: AbortSignal.timeout(95_000),
+          body: requestBody,
+        });
+        if (res.status !== 503 || unavailableAttempt > 0) break;
+
+        await res.body?.cancel();
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        console.error("[lumen] OpenRouter API error", res.status, errText.slice(0, 400));
+        if (res.status === 400) {
+          throw new Error(
+            "OpenRouter a refusé le format de la requête. Vérifiez la compatibilité du modèle avec les captures et la réponse structurée.",
+          );
+        }
+        if (res.status === 401) {
+          throw new Error(
+            "OpenRouter a rejeté la clé. Vérifiez qu'il s'agit d'une clé API OpenRouter active, sans guillemets ni texte supplémentaire.",
+          );
+        }
+        if (res.status === 403) {
+          throw new Error(
+            "OpenRouter refuse l'accès à cette clé ou à ce modèle. Vérifiez l'état de la clé et les paramètres du compte OpenRouter.",
+          );
+        }
+        if (res.status === 402) {
+          throw new Error(
+            "OpenRouter demande des crédits pour cette requête. Vérifiez le solde de votre compte.",
+          );
+        }
+        if (res.status === 404) {
+          throw new Error(
+            "Le modèle gratuit configuré pour l'audit est indisponible. Réessayez plus tard.",
+          );
+        }
+        if (res.status === 429) {
+          throw new Error(
+            "La limite de requêtes gratuites OpenRouter est atteinte. Réessayez plus tard ou consultez les limites de votre compte.",
+          );
+        }
+        if (res.status === 503) {
+          throw new Error(
+            "Le modèle gratuit OpenRouter est temporairement indisponible. L'application a réessayé une fois ; réessayez dans quelques instants.",
+          );
+        }
+        throw new Error("Le moteur IA n'a pas pu produire le rapport. Réessayez plus tard.");
+      }
+
+      const body = (await res.json()) as {
+        model?: string;
+        choices?: {
+          finish_reason?: string | null;
+          message?: {
+            content?: string | { type?: string; text?: string }[] | null;
+            refusal?: string | null;
+          };
+        }[];
+      };
+      const choice = body.choices?.[0];
+      const responseContent = choice?.message?.content;
+      const text =
+        typeof responseContent === "string"
+          ? responseContent
+          : Array.isArray(responseContent)
+            ? responseContent
+                .map((part) => (typeof part.text === "string" ? part.text : ""))
+                .join("")
+            : "";
+      lastResponse = {
+        model: body.model,
+        finishReason: choice?.finish_reason,
+        refusal: choice?.message?.refusal,
+        responseLength: text.length,
+      };
+      console.info("[lumen] OpenRouter completion timing", {
+        durationMs: Math.round(performance.now() - completionStartedAt),
+        model: lastResponse.model ?? model,
+        finishReason: lastResponse.finishReason,
+        responseLength: lastResponse.responseLength,
+        attempt: completionAttempt + 1,
+      });
+      if (!text.trim()) {
+        console.error("[lumen] OpenRouter returned empty completion", {
+          model: lastResponse.model ?? model,
+          finishReason: lastResponse.finishReason,
+          refused: Boolean(lastResponse.refusal),
+          attempt: completionAttempt + 1,
+        });
+        continue;
+      }
+
+      try {
+        raw = parseModelJson(text);
+        parsed = true;
+      } catch (error) {
+        lastResponse.parseError = error instanceof Error ? error.message : "Invalid JSON";
+        console.error("[lumen] OpenRouter returned invalid JSON", {
+          model: lastResponse.model ?? model,
+          finishReason: lastResponse.finishReason,
+          responseLength: lastResponse.responseLength,
+          parseError: lastResponse.parseError,
+          attempt: completionAttempt + 1,
+        });
+      }
+    }
+    if (!parsed) {
+      const wasTruncated = lastResponse.finishReason === "length";
+      throw new Error(
+        wasTruncated
+          ? `Le modèle ${lastResponse.model ?? model} a tronqué le rapport malgré une nouvelle tentative. Réessayez ou réduisez le nombre de captures.`
+          : `Le modèle ${lastResponse.model ?? model} a renvoyé un JSON invalide après deux tentatives. Réessayez dans quelques instants.`,
+      );
+    }
+    if (!raw || typeof raw !== "object") {
+      throw new Error("Le moteur IA a renvoyé un rapport invalide. Relancez l'audit.");
+    }
+    const report = sanitizeReport(raw);
+    if (
+      !report.productName.trim() ||
+      !report.summary.trim() ||
+      !report.verdict.trim() ||
+      report.quickWins.length < 3
+    ) {
+      throw new Error("Le rapport IA est incomplet. Relancez l'audit.");
+    }
+    return report;
+  } catch (error) {
+    console.error("[lumen] OpenRouter API call failed", error);
+    throw error instanceof Error
+      ? error
+      : new Error("Le moteur IA n'a pas pu produire le rapport. Réessayez plus tard.");
+  }
+}
+
+function auditUrlForStorage(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    url.username = "";
+    url.password = "";
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export const runAudit = createServerFn({ method: "POST" })
+  .validator((input: unknown) => InputSchema.parse(input))
+  .handler(async ({ data }): Promise<RunAuditResult> => {
+    const startedAt = Date.now();
+    const id = crypto.randomUUID();
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    await sql`delete from audit_requests where created_at < current_timestamp - interval '90 days'`;
+    await sql`
+      insert into audit_requests (id, url, image_count, status)
+      values (
+        ${id},
+        ${auditUrlForStorage(data.images.length > 0 ? undefined : data.url?.trim())},
+        ${data.images.length},
+        'pending'
+      )
+    `;
+
+    try {
+      const result = await executeAudit(data);
+      const durationMs = Date.now() - startedAt;
+      if (result.ok) {
+        await sql`
+          update audit_requests
+          set status = 'succeeded', duration_ms = ${durationMs},
+            score = ${result.report.score}, product_name = ${result.report.productName},
+            report = ${JSON.stringify(result.report)}::jsonb,
+            site = ${result.site ? JSON.stringify(result.site) : null}::jsonb,
+            error_kind = null, error_message = null
+          where id = ${id}
+        `;
+      } else {
+        await sql`
+          update audit_requests
+          set status = 'failed', duration_ms = ${durationMs},
+            error_kind = ${result.errorKind}, error_message = ${result.error.slice(0, 1000)}
+          where id = ${id}
+        `;
+      }
+      return result;
+    } catch (error) {
+      try {
+        await sql`
+          update audit_requests
+          set status = 'failed', duration_ms = ${Date.now() - startedAt},
+            error_kind = 'server',
+            error_message = ${error instanceof Error ? error.message.slice(0, 1000) : "Erreur serveur"}
+          where id = ${id}
+        `;
+      } catch (trackingError) {
+        console.error("[lumen] failed to persist audit failure", trackingError);
+      }
+      throw error;
+    }
+  });
+
+async function executeAudit(data: z.infer<typeof InputSchema>): Promise<RunAuditResult> {
+  const url = data.images.length > 0 ? undefined : data.url?.trim() || undefined;
+  if (!url && data.images.length === 0) {
+    return {
+      ok: false,
+      errorKind: "input",
+      error: "Ajoutez un lien ou une capture pour commencer.",
+    };
+  }
+  if (!process.env.OPENROUTER_API_KEY?.trim()) {
+    return {
+      ok: false,
+      errorKind: "unavailable",
+      error:
+        "Le moteur IA n'est pas configuré. Renseignez OPENROUTER_API_KEY dans .env.local ou dans les variables du déploiement.",
+    };
+  }
+
+  let parsedUrl: URL | null = null;
+  if (url) {
+    const withProtocol = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    parsedUrl = isSafeHttpUrl(withProtocol);
+    if (!parsedUrl) {
+      return { ok: false, errorKind: "input", error: "Ce lien n'est pas valide." };
+    }
+    try {
+      await assertPublicHostname(parsedUrl.hostname);
+    } catch (error) {
+      if (error instanceof NonPublicAddressError) {
+        return {
+          ok: false,
+          errorKind: "input",
+          error: "Les sites hébergés sur un réseau privé ne peuvent pas être audités.",
+        };
+      }
+      return {
+        ok: false,
+        errorKind: "unreachable",
+        error: "Ce site est introuvable ou ne répond pas. Vérifiez l’adresse saisie.",
+      };
+    }
+  }
+
+  let pageFetch: PageFetchOutcome | null = null;
+  const pages: PageSignals[] = [];
+  const pageCaptures: { url: string; image: AuditImageInput }[] = [];
+  let pageFetchMs = 0;
+  let slowestScreenshotMs = 0;
+  if (parsedUrl) {
+    const preparationStartedAt = performance.now();
+    const fetchStartedAt = performance.now();
+    const homepageCaptureStartedAt = performance.now();
+    const screenshotController = new AbortController();
+    const screenshotDeadline = setTimeout(() => screenshotController.abort(), 8000);
+    const homepageCapturePromise = captureScreenshot(
+      parsedUrl.toString(),
+      screenshotController.signal,
+    ).then((image) => ({
+      image,
+      durationMs: Math.round(performance.now() - homepageCaptureStartedAt),
+    }));
+    pageFetch = await fetchPage(parsedUrl.toString());
+    pageFetchMs = Math.round(performance.now() - fetchStartedAt);
+
+    const homepageSignals =
+      pageFetch.kind === "ok" ? extractSignals(pageFetch.html, pageFetch.url) : null;
+    if (homepageSignals) pages.push(homepageSignals);
+    const pageUrls = homepageSignals
+      ? selectAuditPageUrls(homepageSignals, MAX_AUDIT_PAGES - 1)
+      : [];
+    const queuedPageUrls = new Set(pageUrls);
+    const nextPageUrls = [...pageUrls];
+    let secondaryScreenshotPromise: Promise<{
+      image: AuditImageInput | null;
+      durationMs: number;
+    }> | null = null;
+    let secondaryScreenshotUrl: string | null = null;
+
+    while (nextPageUrls.length > 0 && pages.length < MAX_AUDIT_PAGES) {
+      const batch = nextPageUrls.splice(0, MAX_CONCURRENT_PAGE_FETCHES);
+      const screenshotUrl = batch[0];
+      if (secondaryScreenshotPromise === null && screenshotUrl) {
+        secondaryScreenshotUrl = screenshotUrl;
+        const screenshotStartedAt = performance.now();
+        secondaryScreenshotPromise = captureScreenshot(
+          screenshotUrl,
+          screenshotController.signal,
+        ).then((image) => ({
+          image,
+          durationMs: Math.round(performance.now() - screenshotStartedAt),
+        }));
+      }
+      const batchStartedAt = performance.now();
+      const batchResults = await Promise.all(
+        batch.map(async (pageUrl) => {
+          const result = await fetchPage(pageUrl, 5000, new URL(pageUrl).origin);
+          if (result.kind !== "ok" || new URL(result.url).origin !== new URL(pageUrl).origin) {
+            return { page: null };
+          }
+          return {
+            page: extractSignals(result.html, result.url),
+          };
+        }),
+      );
+      pageFetchMs += Math.round(performance.now() - batchStartedAt);
+      for (const result of batchResults) {
+        if (result.page) pages.push(result.page);
+      }
+
+      const remainingSlots = MAX_AUDIT_PAGES - pages.length - nextPageUrls.length;
+      if (remainingSlots <= 0) continue;
+      for (const result of batchResults) {
+        if (!result.page) continue;
+        for (const candidate of selectAuditPageUrls(result.page)) {
+          if (queuedPageUrls.has(candidate)) continue;
+          queuedPageUrls.add(candidate);
+          nextPageUrls.push(candidate);
+          if (nextPageUrls.length >= remainingSlots) break;
+        }
+        if (nextPageUrls.length >= remainingSlots) break;
+      }
+    }
+
+    const [homepageScreenshot, secondaryScreenshot] = await Promise.all([
+      homepageCapturePromise,
+      secondaryScreenshotPromise ?? Promise.resolve(null),
+    ]);
+    clearTimeout(screenshotDeadline);
+    screenshotController.abort();
+    slowestScreenshotMs = Math.max(
+      homepageScreenshot.durationMs,
+      secondaryScreenshot?.durationMs ?? 0,
+    );
+    if (homepageScreenshot.image) {
+      pageCaptures.push({
+        url: homepageSignals?.url ?? parsedUrl.toString(),
+        image: homepageScreenshot.image,
+      });
+    }
+    if (secondaryScreenshot?.image && secondaryScreenshotUrl) {
+      pageCaptures.push({ url: secondaryScreenshotUrl, image: secondaryScreenshot.image });
+    }
+    console.info("[lumen] audit preparation timings", {
+      pageFetchMs,
+      slowestScreenshotMs,
+      selectedPageCount: Math.min(MAX_AUDIT_PAGES, queuedPageUrls.size + 1),
+      analyzedPageCount: pages.length,
+      preparationMs: Math.round(performance.now() - preparationStartedAt),
+    });
+  }
+  const signals = pages[0] ?? null;
+  // Erreur distincte : site mal entré ou injoignable (pas « analyse indisponible »).
+  if (parsedUrl && !signals && (pageFetch?.kind === "not-found" || pageFetch?.kind === "network")) {
+    return {
+      ok: false,
+      errorKind: "unreachable",
+      error:
+        pageFetch?.kind === "not-found"
+          ? "Cette adresse ne renvoie à aucune page (erreur 404 ou 410). Vérifiez l'URL ou l'orthographe du site."
+          : "Ce site est introuvable ou ne répond pas. Vérifiez l'URL, par exemple https://www.monsite.com.",
+    };
+  }
+  const visionImages: AuditImageInput[] = [];
+  for (const pageCapture of pageCaptures) {
+    if (visionImages.length >= 2) break;
+    visionImages.push(pageCapture.image);
+  }
+  for (const image of data.images) {
+    if (visionImages.length >= 5) break;
+    visionImages.push(image);
+  }
+
+  if (parsedUrl && pages.length === 0 && visionImages.length === 0) {
+    return {
+      ok: false,
+      errorKind: "unreachable",
+      error:
+        "Le site ne peut pas être lu et aucune capture n'a pu être obtenue. Vérifiez l'adresse ou ajoutez une capture.",
+    };
+  }
+
+  const content: ContentPart[] = [];
+  const intro = [
+    parsedUrl
+      ? `Audite ce site en production : ${parsedUrl.toString()}`
+      : "Audite cette interface à partir des captures fournies (produit non déployé).",
+    pages.length
+      ? `Pages réellement consultées (${pages.length}, parcourues depuis les liens internes, dans la limite de ${MAX_AUDIT_PAGES}) :\n${pages
+          .map((page, index) => {
+            const compactPage = {
+              ...page,
+              textSample: page.textSample.slice(0, index === 0 ? 2200 : 900),
+              internalLinks: [],
+            };
+            return `--- Page ${index + 1} · ${new URL(page.url).pathname || "/"} ---\n${formatSignals(compactPage)}`;
+          })
+          .join("\n\n")}`
+      : parsedUrl
+        ? pageFetch?.kind === "blocked"
+          ? "L'accès au contenu du site est bloqué. Base ton analyse uniquement sur la capture fournie ; ne déduis pas des écrans non visibles."
+          : pageFetch?.kind === "server"
+            ? "Le serveur du site renvoie une erreur temporaire. Base ton analyse uniquement sur la capture fournie."
+            : "Le contenu du site n'a pas pu être lu. Base ton analyse uniquement sur les captures fournies."
+        : "Pas de HTML. Base-toi uniquement sur les captures.",
+    signals
+      ? `Type de site estimé à partir de la page d'accueil : ${inferSiteType(signals)}. Vérifie cette hypothèse avec les autres pages et visuels, puis adapte les critères à l'objectif et au parcours réels de ce type de site. Pour chaque constat, indique dans "location" le chemin précis de la page concernée (ex. /tarifs · tableau des offres). Si le problème est commun à plusieurs pages, précise-le.`
+      : null,
+    pageCaptures.length
+      ? `Captures automatiques dans l'ordre des images : ${pageCaptures
+          .slice(0, 2)
+          .map((item, index) => `image ${index + 1} = ${new URL(item.url).pathname || "/"}`)
+          .join(" ; ")}. Chaque capture correspond à la page nommée.`
+      : parsedUrl
+        ? "Aucune capture automatique n'a pu être obtenue."
+        : null,
+    data.images.length ? `${data.images.length} capture(s) fournie(s) par l'utilisateur.` : null,
+    "N'invente aucun écran, contenu, fonctionnalité ou parcours qui n'apparaît pas dans les pages ou captures fournies. Si les preuves sont limitées, précise cette limite dans le résumé et les constats. L'audit du site doit synthétiser les pages fournies en un seul rapport, sans multiplier les appels au modèle.",
+    "Produis uniquement le JSON demandé.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  content.push({ type: "text", text: intro });
+  for (const image of visionImages) {
+    const mime = image.mime === "image/png" ? "image/png" : "image/jpeg";
+    content.push({
+      type: "image_url",
+      image_url: {
+        url: `data:${mime};base64,${image.dataBase64}`,
+        detail: "high",
+      },
+    });
+  }
+
+  let report: AuditReport;
+  const generationStartedAt = performance.now();
+  try {
+    report = await askOpenRouter(content);
+  } catch (error) {
+    return {
+      ok: false,
+      errorKind: "unavailable",
+      error:
+        error instanceof Error
+          ? error.message
+          : "Le moteur IA n'a pas pu produire le rapport. Réessayez plus tard.",
+    };
+  } finally {
+    console.info("[lumen] audit generation timing", {
+      durationMs: Math.round(performance.now() - generationStartedAt),
+      imageCount: visionImages.length,
+      imagePayloadBytes: visionImages.reduce(
+        (total, image) => total + Buffer.byteLength(image.dataBase64, "base64"),
+        0,
+      ),
+    });
+  }
+
+  const site: SiteAudit | undefined =
+    parsedUrl && pages.length > 1
+      ? {
+          pages: pages.map((page) => ({
+            url: page.url,
+            title: page.title,
+            path: new URL(page.url).pathname || "/",
+          })),
+        }
+      : undefined;
+
+  const previewCapture = pageCaptures[0]?.image;
+  return {
+    ok: true,
+    report,
+    screenshot: previewCapture
+      ? { mime: previewCapture.mime, base64: previewCapture.dataBase64 }
+      : undefined,
+    site,
+  };
+}

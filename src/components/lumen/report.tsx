@@ -1,0 +1,653 @@
+import { Check, ChevronDown, Copy, Download, MapPin } from "lucide-react";
+import { memo, useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { ScoreRing } from "@/components/lumen/score-ring";
+import { LumenMark } from "@/components/lumen/mark";
+import { Button } from "@/components/ui/button";
+import {
+  SCORE_KEYS,
+  SCORE_LABELS,
+  SEVERITY_LABELS,
+  type AuditReport,
+  type FindingSeverity,
+} from "@/lib/audit-types";
+import { useAuditStore } from "@/lib/audit-store";
+import { cn } from "@/lib/utils";
+
+const SEVERITY_CLASS: Record<FindingSeverity, string> = {
+  critical: "bg-critical/10 text-critical",
+  major: "bg-major/10 text-major",
+  minor: "bg-wash text-muted",
+  praise: "bg-praise/10 text-praise",
+};
+
+const SEVERITY_ORDER: Record<FindingSeverity, number> = {
+  critical: 0,
+  major: 1,
+  minor: 2,
+  praise: 3,
+};
+
+function normalizeDisplayedCategory(category: string) {
+  const normalized = category.trim().toLowerCase();
+  if (normalized === "ux/ui" || normalized === "ux") return "UX / Usability";
+  if (normalized === "ui/ux" || normalized === "ui") return "UI / Visual Design";
+  if (normalized === "expérience utilisateur") return "UX / Usability";
+  if (normalized === "interface utilisateur") return "UI / Visual Design";
+  return category;
+}
+
+function formatReport(url: string | undefined, createdAt: number) {
+  const date = new Intl.DateTimeFormat("fr-FR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(createdAt);
+  const host = url?.replace(/^https?:\/\//, "");
+  return { date, host };
+}
+
+function escapeHtml(value: string) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function clipboardCell(value: string) {
+  return value.replaceAll("\t", " ").replaceAll(/\r?\n/g, " / ");
+}
+
+function toClipboardContent(url: string | undefined, report: AuditReport) {
+  const sections: { title: string; headers: string[]; rows: string[][] }[] = [
+    {
+      title: "Scores",
+      headers: ["Critère", "Score"],
+      rows: SCORE_KEYS.map((key) => [SCORE_LABELS[key], `${report.scores[key]}/100`]),
+    },
+    {
+      title: "Constats",
+      headers: [
+        "Sévérité",
+        "Catégorie",
+        "Constat",
+        "Emplacement",
+        "Problème",
+        "Observation",
+        "Pourquoi",
+        "Impact",
+        "Recommandation",
+        "Amélioration proposée",
+      ],
+      rows: [
+        ...report.findings.map((item) => [
+          SEVERITY_LABELS[item.severity],
+          normalizeDisplayedCategory(item.category),
+          item.title,
+          item.location ?? "",
+          item.problem,
+          item.observation,
+          item.why,
+          item.impact,
+          item.recommendation,
+          item.improvement,
+        ]),
+      ],
+    },
+    {
+      title: "Actions rapides",
+      headers: ["#", "Action"],
+      rows: report.quickWins.map((item, index) => [String(index + 1), item]),
+    },
+  ];
+  if (report.strengths.length > 0) {
+    sections.push({
+      title: "Points forts",
+      headers: ["Point fort"],
+      rows: report.strengths.map((item) => [item]),
+    });
+  }
+  const metadata = [
+    `Uxilyse — ${report.productName} · ${report.score}/100`,
+    url ?? "Captures d'écran",
+    report.verdict,
+    report.summary,
+  ];
+  const text = [
+    ...metadata,
+    ...sections.flatMap(({ title, headers, rows }) => [
+      "",
+      title,
+      headers.join("\t"),
+      ...rows.map((row) => row.map(clipboardCell).join("\t")),
+    ]),
+  ].join("\n");
+  const html = [
+    `<h2>${escapeHtml(metadata[0])}</h2>`,
+    `<p>${escapeHtml(metadata[1])}</p>`,
+    `<p><strong>${escapeHtml(metadata[2])}</strong></p>`,
+    `<p>${escapeHtml(metadata[3])}</p>`,
+    ...sections.map(
+      ({ title, headers, rows }) =>
+        `<h3>${escapeHtml(title)}</h3><table border="1" cellpadding="6" cellspacing="0"><thead><tr>${headers
+          .map((header) => `<th>${escapeHtml(header)}</th>`)
+          .join("")}</tr></thead><tbody>${rows
+          .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`)
+          .join("")}</tbody></table>`,
+    ),
+  ].join("");
+  return { text, html };
+}
+
+const FindingCard = memo(function FindingCard({
+  finding,
+  index,
+}: {
+  finding: import("@/lib/audit-types").AuditFinding;
+  index: number;
+}) {
+  return (
+    <li className="report-finding rounded-xl border border-line/70 bg-surface p-5 shadow-border sm:p-6">
+      <div className="flex items-start gap-4">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-wash text-sm font-medium tabular-nums text-muted">
+          {String(index + 1).padStart(2, "0")}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                "rounded-full px-2.5 py-1 text-xs font-medium",
+                SEVERITY_CLASS[finding.severity],
+              )}
+            >
+              {SEVERITY_LABELS[finding.severity]}
+            </span>
+            <span className="text-caption text-subtle">{finding.category}</span>
+          </div>
+          <h3 className="mt-3 text-title font-medium tracking-tight text-ink">{finding.title}</h3>
+
+          {finding.location ? (
+            <p className="mt-2 inline-flex items-center gap-1.5 text-caption text-subtle">
+              <MapPin className="size-3.5" />
+              {finding.location}
+            </p>
+          ) : null}
+
+          {finding.problem ? (
+            <p className="mt-3 text-sm leading-relaxed text-muted">{finding.problem}</p>
+          ) : null}
+
+          {finding.recommendation ? (
+            <div className="mt-4 rounded-lg border-l-2 border-accent bg-wash/55 px-4 py-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-subtle">
+                Recommandation
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-ink">{finding.recommendation}</p>
+            </div>
+          ) : null}
+
+          <details className="group mt-4 border-t border-line/70 pt-3">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-muted marker:hidden hover:text-ink [&::-webkit-details-marker]:hidden">
+              Comprendre ce constat
+              <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-3 pb-1 pt-2">
+              {finding.observation ? (
+                <p className="text-sm leading-relaxed text-muted">
+                  <span className="font-medium text-ink">Observation · </span>
+                  {finding.observation}
+                </p>
+              ) : null}
+              {finding.why ? (
+                <p className="text-sm leading-relaxed text-muted">
+                  <span className="font-medium text-ink">Pourquoi · </span>
+                  {finding.why}
+                </p>
+              ) : null}
+              {finding.impact ? (
+                <p className="text-sm leading-relaxed text-muted">
+                  <span className="font-medium text-ink">Impact · </span>
+                  {finding.impact}
+                </p>
+              ) : null}
+              {finding.improvement && finding.improvement !== finding.recommendation ? (
+                <p className="text-sm leading-relaxed text-muted">
+                  <span className="font-medium text-ink">Amélioration proposée · </span>
+                  {finding.improvement}
+                </p>
+              ) : null}
+            </div>
+          </details>
+        </div>
+      </div>
+    </li>
+  );
+});
+
+export function Report() {
+  const current = useAuditStore((s) => s.current);
+  const screenshotUrl = useAuditStore((s) => s.screenshotUrl);
+  const [copied, setCopied] = useState(false);
+  const [scoresOpen, setScoresOpen] = useState(false);
+
+  useEffect(() => {
+    setScoresOpen(false);
+  }, [current?.id]);
+
+  if (!current) return null;
+  const { report, url, createdAt, site } = current;
+  const hasSite = !!(site && site.pages.length > 1);
+  const ordered = report.findings
+    .filter((finding) => finding.severity !== "praise")
+    .map((finding) => ({
+      ...finding,
+      category: normalizeDisplayedCategory(finding.category),
+    }))
+    .slice(0, 5)
+    .sort((a, b) => {
+      return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
+    });
+  const { date, host } = formatReport(url, createdAt);
+  const desktopPreview = screenshotUrl;
+  const copiedReport = { ...report, findings: ordered };
+  async function copy() {
+    const { text, html } = toClipboardContent(url, copiedReport);
+    try {
+      if (navigator.clipboard.write && typeof ClipboardItem !== "undefined") {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": new Blob([html], { type: "text/html" }),
+            "text/plain": new Blob([text], { type: "text/plain" }),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
+      setCopied(true);
+      toast.success("Rapport copié");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Impossible de copier");
+    }
+  }
+
+  async function exportPdf() {
+    await document.fonts.ready;
+    window.requestAnimationFrame(() => window.print());
+  }
+
+  return (
+    <main className="report-document mx-auto max-w-4xl px-5 pb-24 pt-3 sm:px-8">
+      <article className="pdf-report" aria-label="Rapport d’audit au format PDF">
+        <header className="pdf-header">
+          <div className="pdf-brand">
+            <LumenMark className="size-8" />
+            <span>Uxilyse</span>
+          </div>
+          <div className="pdf-header-meta">
+            <span>Rapport d’audit UX/UI</span>
+            <span>{date}</span>
+          </div>
+        </header>
+
+        <section className="pdf-overview">
+          <div className="pdf-overview-main">
+            <p className="pdf-eyebrow">Synthèse de l’audit</p>
+            <h1>{report.productName}</h1>
+            <p className="pdf-source">
+              {host ?? "Audit sur captures"}
+              {hasSite ? ` · ${site.pages.length} pages analysées` : null}
+            </p>
+            <div className="pdf-verdict">
+              <p className="pdf-eyebrow">Verdict</p>
+              <h2>{report.verdict}</h2>
+              <p>{report.summary}</p>
+            </div>
+          </div>
+          <aside className="pdf-score-card">
+            <p className="pdf-eyebrow">Score global</p>
+            <p className="pdf-score-value">
+              {report.score}
+              <span>/100</span>
+            </p>
+            <div
+              className="pdf-score-meter"
+              role="img"
+              aria-label={`Score global : ${report.score} sur 100`}
+            >
+              <span style={{ width: `${report.score}%` }} />
+            </div>
+            <p className="pdf-score-caption">
+              {ordered.length} {ordered.length === 1 ? "constat" : "constats"} identifiés
+            </p>
+          </aside>
+        </section>
+
+        {desktopPreview ? (
+          <figure className="pdf-preview">
+            <figcaption>Aperçu de l’interface analysée</figcaption>
+            <img src={desktopPreview} alt={`Capture de ${report.productName}`} />
+          </figure>
+        ) : null}
+
+        <section className="pdf-score-breakdown">
+          <div className="pdf-section-heading">
+            <p className="pdf-eyebrow">Évaluation</p>
+            <h2>Le détail des scores</h2>
+          </div>
+          <ul>
+            {SCORE_KEYS.map((key) => (
+              <li key={key}>
+                <span>{SCORE_LABELS[key]}</span>
+                <strong>
+                  {report.scores[key]}
+                  <small>/100</small>
+                </strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="pdf-findings">
+          <div className="pdf-section-heading">
+            <p className="pdf-eyebrow">Analyse détaillée · {ordered.length} constats</p>
+            <h2>Constats et recommandations</h2>
+          </div>
+          {ordered.length > 0 ? (
+            <ol>
+              {ordered.map((finding, index) => (
+                <li key={`${finding.category}-${finding.title}-${index}`} className="pdf-finding">
+                  <div className="pdf-finding-heading">
+                    <span className="pdf-finding-number">{String(index + 1).padStart(2, "0")}</span>
+                    <div>
+                      <p className="pdf-finding-meta">
+                        <span className={`pdf-severity pdf-severity-${finding.severity}`}>
+                          {SEVERITY_LABELS[finding.severity]}
+                        </span>
+                        <span>{finding.category}</span>
+                      </p>
+                      <h3>{finding.title}</h3>
+                      {finding.location ? <p className="pdf-location">{finding.location}</p> : null}
+                    </div>
+                  </div>
+                  <div className="pdf-finding-content">
+                    <div className="pdf-finding-analysis">
+                      {finding.problem ? (
+                        <p>
+                          <strong>Problème</strong>
+                          {finding.problem}
+                        </p>
+                      ) : null}
+                      {finding.observation ? (
+                        <p>
+                          <strong>Observation</strong>
+                          {finding.observation}
+                        </p>
+                      ) : null}
+                      {finding.why ? (
+                        <p>
+                          <strong>Pourquoi c’est important</strong>
+                          {finding.why}
+                        </p>
+                      ) : null}
+                      {finding.impact ? (
+                        <p>
+                          <strong>Impact</strong>
+                          {finding.impact}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="pdf-recommendation">
+                      {finding.recommendation ? (
+                        <p>
+                          <strong>Recommandation</strong>
+                          {finding.recommendation}
+                        </p>
+                      ) : null}
+                      {finding.improvement && finding.improvement !== finding.recommendation ? (
+                        <p>
+                          <strong>Amélioration proposée</strong>
+                          {finding.improvement}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>Aucun constat UX/UI fiable n’a été généré pour cette analyse.</p>
+          )}
+        </section>
+
+        {report.quickWins.length > 0 ? (
+          <section className="pdf-actions">
+            <div className="pdf-section-heading">
+              <p className="pdf-eyebrow">Priorités</p>
+              <h2>Prochaines étapes</h2>
+            </div>
+            <ol>
+              {report.quickWins.map((item, index) => (
+                <li key={`${item}-${index}`}>
+                  <span>{String(index + 1).padStart(2, "0")}</span>
+                  <p>{item}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ) : null}
+
+        {report.strengths.length > 0 ? (
+          <section className="pdf-strengths">
+            <div className="pdf-section-heading">
+              <p className="pdf-eyebrow">À préserver</p>
+              <h2>Points forts</h2>
+            </div>
+            <ul>
+              {report.strengths.map((item, index) => (
+                <li key={`${item}-${index}`}>{item}</li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <footer className="pdf-footer">
+          <span>Uxilyse · Audit UX/UI</span>
+          <span>Rapport généré le {date}</span>
+        </footer>
+      </article>
+
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">
+            Rapport d’audit · {date}
+          </p>
+          <h1 className="mt-2 text-display font-medium tracking-tight text-ink">
+            {report.productName}
+          </h1>
+          <p className="mt-2 text-sm text-muted">
+            {host ?? "Audit sur captures"}
+            {hasSite ? ` · ${site.pages.length} pages analysées` : null}
+          </p>
+        </div>
+        <div className="no-print flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={copy} className="gap-1.5">
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+            {copied ? "Copié" : "Copier"}
+          </Button>
+          <Button size="sm" onClick={() => void exportPdf()} className="gap-1.5">
+            <Download className="size-3.5" />
+            Exporter en PDF
+          </Button>
+        </div>
+      </header>
+
+      <section className="report-score mt-7 grid gap-5 rounded-2xl border border-line/70 bg-surface p-5 shadow-border sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-8 sm:p-7">
+        <div className="flex flex-col items-center">
+          <ScoreRing score={report.score} size={132} />
+          <span className="mt-2 text-xs font-medium uppercase tracking-wide text-subtle">
+            Score global / 100
+          </span>
+        </div>
+        <div>
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">Verdict</p>
+          <h2 className="mt-2 text-xl font-medium leading-snug tracking-tight text-ink sm:text-2xl">
+            {report.verdict}
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+            {report.summary}
+          </p>
+        </div>
+      </section>
+
+      {report.quickWins.length > 0 ? (
+        <section className="mt-8" aria-labelledby="quick-wins-heading">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
+                Pour passer à l’action
+              </p>
+              <h2
+                id="quick-wins-heading"
+                className="mt-1 text-xl font-medium tracking-tight text-ink"
+              >
+                Vos prochaines étapes
+              </h2>
+            </div>
+            <span className="pb-0.5 text-caption text-subtle">
+              {report.quickWins.length} actions
+            </span>
+          </div>
+          <ol className="mt-4 grid gap-3 md:grid-cols-3">
+            {report.quickWins.map((item, index) => (
+              <li
+                key={`${item}-${index}`}
+                className="report-quick-win flex gap-3 rounded-xl border border-line/70 bg-surface p-4 shadow-border"
+              >
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-xs font-medium tabular-nums text-bg">
+                  {index + 1}
+                </span>
+                <span className="pt-0.5 text-sm leading-relaxed text-ink">{item}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
+      {desktopPreview ? (
+        <div className="mt-8 overflow-hidden rounded-xl border border-line/70 bg-wash shadow-border">
+          <img
+            src={desktopPreview}
+            alt={`Aperçu de ${report.productName}`}
+            loading="lazy"
+            decoding="async"
+            className="max-h-[480px] w-full object-contain object-top"
+          />
+        </div>
+      ) : null}
+
+      <section className="report-scores mt-7 overflow-hidden rounded-xl border border-line/70 bg-surface">
+        <button
+          type="button"
+          onClick={() => setScoresOpen((open) => !open)}
+          aria-expanded={scoresOpen}
+          className="flex min-h-14 w-full items-center justify-between gap-4 px-5 text-left hover:bg-wash/50"
+        >
+          <span>
+            <span className="block text-sm font-medium text-ink">Détail des scores</span>
+            <span className="mt-0.5 block text-xs text-subtle">
+              {hasSite ? "Par critère · synthèse du site" : "Par critère · sur 100"}
+            </span>
+          </span>
+          <ChevronDown
+            className={cn("size-4 text-subtle transition-transform", scoresOpen && "rotate-180")}
+          />
+        </button>
+        <ul
+          className={cn(
+            "grid grid-cols-2 gap-2 border-t border-line/70 p-4 sm:grid-cols-4",
+            !scoresOpen && "hidden",
+          )}
+        >
+          {SCORE_KEYS.map((key) => (
+            <li key={key} className="rounded-lg bg-wash/55 px-3 py-3 sm:px-4">
+              <p className="text-xs leading-snug text-muted">{SCORE_LABELS[key]}</p>
+              <p className="mt-2 text-lg font-medium tabular-nums text-ink">
+                {report.scores[key]}
+                <span className="ml-1 text-xs font-normal text-subtle">/100</span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="mt-10" aria-labelledby="findings-heading">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
+              Analyse détaillée
+            </p>
+            <h2 id="findings-heading" className="mt-1 text-xl font-medium tracking-tight text-ink">
+              Constats à traiter
+            </h2>
+          </div>
+          <span className="pb-0.5 text-caption text-subtle">{ordered.length} constats</span>
+        </div>
+        <ol className="mt-4 space-y-3">
+          {ordered.map((finding, index) => (
+            <FindingCard
+              key={`${finding.category}-${finding.title}-${index}`}
+              finding={finding}
+              index={index}
+            />
+          ))}
+        </ol>
+        {ordered.length === 0 ? (
+          <p className="mt-4 rounded-lg bg-surface px-5 py-4 text-sm leading-relaxed text-muted shadow-border">
+            Aucun constat UX/UI fiable n&apos;a été généré pour cette analyse. Relancez-la avec le
+            moteur IA activé pour obtenir une lecture visuelle complète.
+          </p>
+        ) : null}
+      </section>
+
+      {report.strengths.length > 0 ? (
+        <details className="group mt-8 overflow-hidden rounded-xl border border-line/70 bg-surface">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-5 text-sm font-medium text-ink marker:hidden hover:bg-wash/50 [&::-webkit-details-marker]:hidden">
+            Points forts
+            <span className="flex items-center gap-2 text-xs font-normal text-subtle">
+              {report.strengths.length} réussites
+              <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+            </span>
+          </summary>
+          <ul className="border-t border-line/70 px-5">
+            {report.strengths.map((item, index) => (
+              <li
+                key={`${item}-${index}`}
+                className="flex gap-3 border-b border-line/60 py-3 text-sm leading-relaxed text-muted last:border-0"
+              >
+                <span className="mt-2 size-1.5 shrink-0 rounded-full bg-praise" />
+                {item}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+
+      {/* Contact CTA */}
+      <section className="no-print mt-12 rounded-lg bg-surface px-5 py-6 text-center shadow-border">
+        <h2 className="text-title font-medium tracking-tight text-ink">
+          Besoin d'aller plus loin ?
+        </h2>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">
+          Un accompagnement adapté peut transformer ces constats en améliorations concrètes.
+        </p>
+        <Button asChild size="lg" className="mt-4">
+          <Link to="/designers">Nous contacter</Link>
+        </Button>
+      </section>
+    </main>
+  );
+}

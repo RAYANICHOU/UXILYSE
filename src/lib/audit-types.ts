@@ -1,0 +1,131 @@
+/**
+ * Contrats partagés des audits : scores, catégories, findings et rapports.
+ * Si TypeScript signale une incompatibilité entre le moteur et l'UI du rapport,
+ * vérifier ce fichier avant de forcer un cast.
+ */
+export const SCORE_KEYS = [
+  "valueProposition",
+  "visualHierarchy",
+  "cognitiveLoad",
+  "guidance",
+  "socialProof",
+  "visualAccessibility",
+  "emotionalEngagement",
+  "contentRichness",
+] as const;
+
+export type ScoreKey = (typeof SCORE_KEYS)[number];
+
+export type FindingSeverity = "critical" | "major" | "minor" | "praise";
+
+export const FINDING_CATEGORIES = [
+  "Proposition de valeur",
+  "Hiérarchie visuelle",
+  "Charge cognitive",
+  "Guidage utilisateur",
+  "Preuve sociale",
+  "Accessibilité visuelle",
+  "Engagement émotionnel",
+  "Densité et richesse du contenu",
+] as const;
+
+export type FindingCategory = (typeof FINDING_CATEGORIES)[number];
+
+export type AuditScores = Record<ScoreKey, number>;
+
+/** Rich finding structure for expert-level feedback */
+export type AuditFinding = {
+  severity: FindingSeverity;
+  category: FindingCategory | string;
+  title: string;
+  /** Zone précise dans l'interface (section + élément exact), surtout pour les retours IA. */
+  location?: string;
+  /** Short statement of the problem */
+  problem: string;
+  /** Concrete observation from the page / screenshot */
+  observation: string;
+  /** Why this matters (principle / heuristic) */
+  why: string;
+  /** User or business impact */
+  impact: string;
+  /** Precise, actionable recommendation */
+  recommendation: string;
+  /** Concrete improvement proposal */
+  improvement: string;
+};
+
+export type AuditSource = "ai";
+
+export type AuditReport = {
+  productName: string;
+  score: number;
+  verdict: string;
+  summary: string;
+  scores: AuditScores;
+  strengths: string[];
+  findings: AuditFinding[];
+  quickWins: string[];
+  source?: AuditSource;
+};
+
+/** Pages covered by the single report stored on AuditRecord. */
+export type SiteAudit = {
+  pages: { url: string; title: string; path: string }[];
+};
+
+export type AuditRecord = {
+  id: string;
+  createdAt: number;
+  url?: string;
+  imageCount: number;
+  /** Canonical report for URL and image audits alike. */
+  report: AuditReport;
+  /** Multi-page site audit when available */
+  site?: SiteAudit;
+};
+
+export type AuditImageInput = {
+  name: string;
+  mime: string;
+  dataBase64: string;
+  signals?: {
+    name: string;
+    width: number;
+    height: number;
+    aspect: "mobile" | "tablet" | "desktop" | "wide";
+    brightness: number;
+    contrast: number;
+    whitespace: number;
+    colorCount: number;
+    edgeDensity: number;
+  };
+};
+
+export const SCORE_LABELS: Record<ScoreKey, string> = {
+  valueProposition: "Proposition de valeur",
+  visualHierarchy: "Hiérarchie visuelle",
+  cognitiveLoad: "Charge cognitive",
+  guidance: "Guidage utilisateur",
+  socialProof: "Preuve sociale",
+  visualAccessibility: "Accessibilité visuelle",
+  emotionalEngagement: "Engagement émotionnel",
+  contentRichness: "Densité et richesse du contenu",
+};
+
+export const SEVERITY_LABELS: Record<FindingSeverity, string> = {
+  critical: "Critique",
+  major: "Important",
+  minor: "Mineur",
+  praise: "Réussi",
+};
+
+export const CATEGORY_LABELS: Record<string, string> = {
+  "Proposition de valeur": "Proposition de valeur",
+  "Hiérarchie visuelle": "Hiérarchie visuelle",
+  "Charge cognitive": "Charge cognitive",
+  "Guidage utilisateur": "Guidage utilisateur",
+  "Preuve sociale": "Preuve sociale",
+  "Accessibilité visuelle": "Accessibilité visuelle",
+  "Engagement émotionnel": "Engagement émotionnel",
+  "Densité et richesse du contenu": "Densité et richesse du contenu",
+};

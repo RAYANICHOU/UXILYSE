@@ -1,0 +1,8 @@
+# Generated route metadata. Regenerate with TanStack Router instead of formatting by hand.
+src/routeTree.gen.ts
+
+# Generated previews, build output and dependencies.
+artifacts/
+.tanstack/
+.vercel/
+node_modules/

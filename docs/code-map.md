@@ -1,0 +1,98 @@
+# Carte du code Uxilyse
+
+Ce document est le point de départ quand tu fais évoluer l'application ou qu'une partie ne fonctionne plus.
+
+## Démarrage rapide
+
+1. Lance `npm run dev`.
+2. Ouvre `http://localhost:8080`.
+3. Après chaque changement important, lance `npm run typecheck`.
+4. Pour vérifier les règles de code, lance `npm run lint`.
+5. Pour les tests disponibles, lance `npm test`.
+
+## Analyse et moteur IA
+
+Tous les rapports d'audit sont générés par l'API OpenRouter avec le modèle gratuit `nvidia/nemotron-3.5-super-vl:free`, compatible avec les captures d'écran et les réponses JSON structurées. Sans clé ou si l'API échoue, l'audit affiche une erreur explicite et ne produit aucun rapport de repli. Le modèle gratuit peut être limité ou momentanément indisponible ; une réponse vide ou un JSON invalide est retenté une fois, avec un budget de génération supérieur. Les rapports demandent jusqu'à cinq constats à traiter, sans en inventer pour atteindre ce nombre, et trois actions rapides. Les points forts sont présentés séparément. Pour un audit par URL, les pages sont parcourues récursivement à partir des liens de même origine, jusqu'à 50 pages, avec un maximum de six lectures simultanées ; les pages prioritaires sont visitées d'abord. Les captures de l'accueil et d'une page interne sont également parallélisées. Un seul appel au modèle produit la synthèse globale afin d'éviter de multiplier la latence. Les captures automatiques via Microlink et WordPress sont tentées en parallèle, avec un délai maximal de 6 secondes ; le raisonnement du modèle est désactivé pour privilégier la vitesse. La lecture HTML s'arrête à 380 Ko, les deux captures automatiques ne sont pas préchargées à nouveau dans le navigateur, et l'interface n'ajoute pas de délai artificiel après la réponse. Les journaux du serveur indiquent la durée de lecture des pages, des captures et de chaque réponse OpenRouter, ainsi que le nombre et le poids des captures. Configure la clé côté serveur uniquement :
+
+1. Copie `.env.example` vers `.env.local`.
+2. Crée une clé dans les [paramètres OpenRouter](https://openrouter.ai/settings/keys) et ajoute-la à `OPENROUTER_API_KEY` dans `.env.local`.
+3. Pour activer le formulaire, configure Resend, vérifie une adresse d'expédition, puis ajoute `RESEND_API_KEY` et `CONTACT_FROM_EMAIL` à `.env.local`.
+4. Relance `npm run dev` pour que le serveur charge les variables.
+
+La clé peut être écrite sous la forme `OPENROUTER_API_KEY=...` ou `export OPENROUTER_API_KEY="..."`. `.env.local` prévaut sur `.env`, et une variable déjà présente dans le processus prévaut sur ces fichiers. En production, configure `OPENROUTER_API_KEY` dans les variables d'environnement du fournisseur de déploiement puis redéploie. Pour activer le formulaire de contact, configure aussi `RESEND_API_KEY` et `CONTACT_FROM_EMAIL` (adresse expéditrice vérifiée dans Resend) côté serveur ; les demandes sont envoyées à `alexkouassi0@gmail.com` et conservées en base. Les limites des modèles gratuits peuvent évoluer ; consulte la [FAQ OpenRouter](https://openrouter.ai/docs/faq).
+
+Ne place jamais de clé API dans `.grok/app-env.json`, dans une variable `VITE_`, dans le navigateur ou dans un commit. Le wrapper `scripts/with-app-env.mjs` ne transmet au serveur que les clés explicitement autorisées.
+
+Pour activer l'authentification fédérée dans le preview, configure `GROK_PREVIEW_CLIENT_SECRET` dans `.env.local` et dans les secrets serveur du déploiement concerné. Utilise la valeur configurée côté broker, ne la committe jamais et renouvelle-la si elle a déjà été exposée. Better Auth 1.7 utilise le callback `/api/auth/callback/<providerId>` ; le broker doit autoriser ce chemin pour le client preview.
+
+## Administration
+
+La page `/admin` est protégée par un mot de passe serveur dédié et reste désactivée tant que `ADMIN_PASSWORD` (au moins 16 caractères) et `ADMIN_SESSION_SECRET` (au moins 32 caractères) ne sont pas configurés, en local comme en production. Définis ces variables dans `.env.local` en développement et dans les secrets serveur en production. `ADMIN_USERNAME` est facultatif (par défaut `admin`). Exemple de génération : `openssl rand -base64 24` pour le mot de passe, `openssl rand -hex 32` pour le secret de session. Ne préfixe jamais ces valeurs par `VITE_`. Les sessions utilisent un cookie `HttpOnly`, `Secure`, `SameSite=Strict`, valable 8 heures.
+
+Le tableau de bord liste les audits, leurs statuts, durées et rapports, ainsi que les messages des formulaires. L'onglet « Paramètres » permet de modifier le nom d'utilisateur et le mot de passe ; ce dernier est stocké haché en base, avec un minimum de 12 caractères (16 en production). Les audits conservent leur URL sans paramètres ni fragment, le rapport et les métadonnées pendant 90 jours ; les captures envoyées ne sont jamais conservées. Les messages existants suivent leur conservation actuelle en base. Les audits commencés avant cette fonctionnalité ne sont pas rétroactivement disponibles. En production, ajoute une limitation de tentatives de connexion au niveau du fournisseur ou du proxy.
+
+## Export du rapport
+
+Le bouton « Exporter en PDF » ouvre la boîte de dialogue d'impression du navigateur ; choisissez « Enregistrer au format PDF ». Le PDF est un document dédié, distinct de la page web : synthèse et score, aperçu de l'interface, détail des scores, constats avec recommandations, actions prioritaires et points forts. Il est mis en page en A4 paysage avec Lexend, le logo Uxilyse, une hiérarchie éditoriale et des règles de pagination et de retour à la ligne pour éviter les débordements.
+
+## Où chercher selon le problème
+
+| Symptôme                                                | Premier fichier à ouvrir             | Ensuite                                                                                |
+| ------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------- |
+| La page d'accueil ne s'affiche plus                     | `src/routes/index.tsx`               | `src/components/lumen/landing.tsx`, `src/lib/audit-store.ts`                           |
+| Le formulaire URL ou les captures ne réagissent plus    | `src/components/lumen/landing.tsx`   | `src/components/lumen/dropzone.tsx`, `src/lib/compress-image.ts`                       |
+| Le formulaire de contact ne transmet pas les messages   | `src/routes/designers.tsx`           | `src/lib/contact.ts`, `RESEND_API_KEY`, `CONTACT_FROM_EMAIL`                           |
+| Le backoffice ou sa connexion ne fonctionne pas         | `src/routes/admin.tsx`               | `src/lib/admin.ts`, `src/lib/run-audit.ts`, `migrations/0006_admin_audit_requests.sql` |
+| L'audit ne démarre pas ou échoue                        | `src/components/lumen/landing.tsx`   | `src/lib/run-audit.ts`, puis les variables d'environnement                             |
+| L'écran de chargement est incorrect                     | `src/components/lumen/analyzing.tsx` | `src/lib/audit-store.ts`                                                               |
+| Le rapport est vide ou mal présenté                     | `src/components/lumen/report.tsx`    | `src/lib/audit-types.ts`, `src/lib/run-audit.ts`                                       |
+| Les scores ou les findings sont incohérents             | `src/lib/audit-types.ts`             | `src/lib/site-signals.ts`, `src/lib/run-audit.ts`                                      |
+| Les couleurs, espacements ou animations sont incorrects | `src/styles.css`                     | le composant qui porte la classe CSS concernée                                         |
+| Le mode sombre ou le header ne fonctionne plus          | `src/components/lumen/header.tsx`    | `src/styles.css`, `src/routes/__root.tsx`                                              |
+| Le compte ou l'historique ne s'ouvre pas                | `src/routes/compte.tsx`              | `src/routes/historique.tsx`, `src/lib/auth/use-current-user.ts`                        |
+| Une préférence utilisateur ne s'enregistre pas          | `src/routes/parametres.tsx`          | `src/components/lumen/header.tsx`, `src/styles.css`                                    |
+| La navigation entre pages est cassée                    | `src/routes/`                        | `src/routeTree.gen.ts`, `src/router.tsx`                                               |
+| La connexion ou la session est cassée                   | `src/lib/auth/client.ts`             | `src/lib/auth/provider.tsx`, `src/lib/auth/server.ts`, `src/lib/auth/verify.server.ts` |
+| Les données ne se sauvegardent plus                     | `src/lib/db.ts`                      | `src/lib/app-data/`, `migrations/`                                                     |
+
+## Architecture en une phrase
+
+`__root.tsx` installe l'application globale, `routes/` choisit l'écran, les composants affichent l'interface, les fichiers `lib/` portent l'état et la logique, et `scripts/`/`migrations/` gèrent l'environnement et la base.
+
+## Parcours principal : lancer un audit
+
+1. `src/routes/index.tsx` affiche `Landing`, `Analyzing` ou `Report` selon `phase`.
+2. `src/components/lumen/landing.tsx` récupère l'URL et les images.
+3. `src/lib/audit-store.ts` crée un identifiant de requête et suit l'état `idle → analyzing → report`.
+4. `src/lib/run-audit.ts` récupère les pages et délègue la génération du rapport au moteur IA.
+5. `src/lib/site-signals.ts` extrait les signaux des pages réellement consultées ; leur liste n'est pas affichée dans le rapport.
+6. `src/lib/audit-types.ts` définit le contrat des rapports.
+7. `src/components/lumen/report.tsx` affiche le résultat.
+
+## Compte et règles d'accès
+
+- `/compte`, `/historique` et `/parametres` attendent une session utilisateur.
+- Quand l'authentification réelle est désactivée en local, `DEV_USER` fournit un espace de développement stable.
+- L'historique affiche les audits locaux sans limite de durée.
+- L'audit par URL parcourt récursivement les liens internes, jusqu'à 50 pages ; les pages visitées servent à la synthèse, sans être listées dans le rapport.
+
+## Parcours d'une erreur
+
+1. Lis le message exact dans la console du navigateur ou du terminal.
+2. Pars du fichier mentionné dans la stack trace.
+3. Remonte vers son appelant immédiat, pas vers toute l'application.
+4. Lance `npm run typecheck` après une correction de type.
+5. Lance le test ciblé ou `npm test` après une correction de comportement.
+6. Si le problème concerne le serveur, vérifie les variables d'environnement avant de modifier l'UI.
+
+## Règles de sécurité à garder en tête
+
+- Les fichiers `*.server.ts` ne doivent jamais être importés dans un composant client.
+- Ne fais jamais confiance à un identifiant utilisateur reçu directement du navigateur.
+- `src/routeTree.gen.ts` est généré : modifie la route dans `src/routes/`, puis régénère l'arbre avec l'outil TanStack disponible dans le projet.
+
+## Fichiers générés et ressources
+
+- `src/routeTree.gen.ts` est généré par TanStack Router.
+- `public/` contient les assets servis tels quels.
+- `scripts/` contient les outils de build, preview, migration et vérification.
