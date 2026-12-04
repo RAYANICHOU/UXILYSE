@@ -5,3 +5,5 @@ node_modules
 .vercel/
 .tanstack/
 artifacts/
+.vercel
+.env*
