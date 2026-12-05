@@ -26,22 +26,40 @@ function pgliteRuntimeAssetsPlugin(): Plugin {
   return {
     name: "app-builder:pglite-runtime-assets",
     apply: "build",
-    closeBundle() {
-      const root = process.cwd();
-      const functionsDir = join(root, ".vercel/output/functions");
-      if (!existsSync(functionsDir)) return;
-
-      for (const entry of readdirSync(functionsDir, { withFileTypes: true })) {
-        if (!entry.isDirectory()) continue;
-        const libsDir = join(functionsDir, entry.name, "_libs");
-        if (!existsSync(join(libsDir, "electric-sql__pglite.mjs"))) continue;
-        for (const asset of ["pglite.data", "pglite.wasm", "initdb.wasm"]) {
-          copyFileSync(
-            join(root, "node_modules/@electric-sql/pglite/dist", asset),
-            join(libsDir, asset),
+    buildApp: {
+      order: "post",
+      handler() {
+        const root = process.cwd();
+        const functionsDir = join(root, ".vercel/output/functions");
+        if (!existsSync(functionsDir)) {
+          throw new Error(
+            "[app-builder] Vercel functions output is missing; PGlite runtime assets cannot be packaged.",
           );
         }
-      }
+
+        let pgliteFunctionCount = 0;
+        for (const entry of readdirSync(functionsDir, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          const libsDir = join(functionsDir, entry.name, "_libs");
+          if (!existsSync(join(libsDir, "electric-sql__pglite.mjs"))) continue;
+          pgliteFunctionCount += 1;
+          for (const asset of ["pglite.data", "pglite.wasm", "initdb.wasm"]) {
+            const source = join(root, "node_modules/@electric-sql/pglite/dist", asset);
+            const destination = join(libsDir, asset);
+            copyFileSync(source, destination);
+            if (!existsSync(destination)) {
+              throw new Error(`[app-builder] Failed to package PGlite runtime asset: ${asset}`);
+            }
+          }
+          console.info(`[app-builder] Packaged PGlite runtime assets in ${entry.name}/_libs.`);
+        }
+
+        if (pgliteFunctionCount === 0) {
+          throw new Error(
+            "[app-builder] PGlite server bundle was not found in Vercel output; runtime assets were not packaged.",
+          );
+        }
+      },
     },
   };
 }

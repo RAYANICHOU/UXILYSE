@@ -25,7 +25,7 @@ Ne place jamais de clé API dans `.grok/app-env.json`, dans une variable `VITE_`
 
 Pour activer l'authentification fédérée dans le preview, configure `GROK_PREVIEW_CLIENT_SECRET` dans `.env.local` et dans les secrets serveur du déploiement concerné. Utilise la valeur configurée côté broker, ne la committe jamais et renouvelle-la si elle a déjà été exposée. Better Auth 1.7 utilise le callback `/api/auth/callback/<providerId>` ; le broker doit autoriser ce chemin pour le client preview.
 
-Sans `DATABASE_URL`, l'application utilise PGlite. Le build Vercel inclut ses fichiers runtime (`pglite.data`, `pglite.wasm` et `initdb.wasm`), mais cette base embarquée n'est pas un stockage persistant fiable en serverless ; configure `DATABASE_URL` vers PostgreSQL en production.
+Sans `DATABASE_URL`, l'application utilise PGlite. Le build Vercel inclut et vérifie ses fichiers runtime (`pglite.data`, `pglite.wasm` et `initdb.wasm`) ; si l'un manque, le build échoue au lieu de produire une fonction cassée. Pour un déploiement précompilé, déploie la sortie `.vercel/output` produite par ce même build (`vercel deploy --prebuilt`) afin que ces fichiers arrivent avec la fonction. Cette base embarquée n'est pas un stockage persistant fiable en serverless ; configure `DATABASE_URL` vers PostgreSQL en production.
 
 ## Administration
 
