@@ -9,6 +9,7 @@ import {
   createPublicNetworkAgent,
   isPublicIpAddress,
   NonPublicAddressError,
+  parsePublicHttpUrl,
 } from "./safe-outbound.server.ts";
 
 test("allows public IPv4 and global IPv6 addresses", () => {
@@ -30,6 +31,13 @@ test("rejects local, reserved and documentation addresses", () => {
   ]) {
     assert.equal(isPublicIpAddress(address), false, address);
   }
+});
+
+test("public URL parsing rejects unsafe schemes, private hosts, and embedded credentials", () => {
+  assert.equal(parsePublicHttpUrl("file:///etc/passwd"), null);
+  assert.equal(parsePublicHttpUrl("http://127.0.0.1"), null);
+  assert.equal(parsePublicHttpUrl("https://user:password@example.com"), null);
+  assert.equal(parsePublicHttpUrl("https://example.com")?.hostname, "example.com");
 });
 
 test("rejects DNS results that include any non-public address", () => {

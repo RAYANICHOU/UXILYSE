@@ -12,6 +12,9 @@ const ContactRequestSchema = z.object({
 export const createDesignerContactRequest = createServerFn({ method: "POST" })
   .validator((input: unknown) => ContactRequestSchema.parse(input))
   .handler(async ({ data }) => {
+    const { assertSameSiteRequest } = await import("./auth/isolation.server");
+    assertSameSiteRequest();
+
     if (!DESIGNERS.some((designer) => designer.id === data.designerId)) {
       throw new Error("Ce designer n'existe plus.");
     }

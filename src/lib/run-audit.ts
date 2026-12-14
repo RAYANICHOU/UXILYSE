@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { isIP } from "node:net";
-import { z } from "zod";
+import { AuditInputSchema, type AuditInput } from "@/lib/audit-input";
 import {
   SCORE_KEYS,
   type AuditFinding,
@@ -20,24 +19,14 @@ import {
 import {
   assertPublicHostname,
   createPublicNetworkAgent,
-  isPublicIpAddress,
   NonPublicAddressError,
+  parsePublicHttpUrl,
 } from "@/lib/safe-outbound.server";
 import { fetch as undiciFetch, type Response as UndiciResponse } from "undici";
 
 const MAX_AUDIT_PAGES = 50;
 const MAX_CONCURRENT_PAGE_FETCHES = 6;
-
-const ImageSchema = z.object({
-  name: z.string().max(180),
-  mime: z.string().max(40),
-  dataBase64: z.string().min(32).max(3_500_000),
-});
-
-const InputSchema = z.object({
-  url: z.string().max(2000).optional(),
-  images: z.array(ImageSchema).max(4).default([]),
-});
+const MAX_SCREENSHOT_BYTES = 2_500_000;
 
 const AUDIT_JSON_SCHEMA = {
   name: "ux_ui_audit",
@@ -143,18 +132,6 @@ function clamp(n: number, min = 0, max = 100) {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
-function isSafeHttpUrl(value: string): URL | null {
-  try {
-    const parsed = new URL(value);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    const hostname = parsed.hostname.replace(/^\[|\]$/g, "");
-    if (isIP(hostname) && !isPublicIpAddress(hostname)) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
 export type PageFetchOutcome =
   | { kind: "ok"; html: string; url: string }
   | { kind: "not-found" }
@@ -200,7 +177,7 @@ async function fetchPage(
   try {
     const signal = AbortSignal.timeout(timeoutMs);
     for (let redirectCount = 0; redirectCount <= 4; redirectCount += 1) {
-      if (!isSafeHttpUrl(currentUrl)) return { kind: "network" };
+      if (!parsePublicHttpUrl(currentUrl)) return { kind: "network" };
       const res = await undiciFetch(currentUrl, {
         method: "GET",
         redirect: "manual",
@@ -219,7 +196,7 @@ async function fetchPage(
         if (!location || redirectCount === 4) return { kind: "network" };
         const nextUrl = new URL(location, currentUrl);
         if (
-          !isSafeHttpUrl(nextUrl.toString()) ||
+          !parsePublicHttpUrl(nextUrl.toString()) ||
           (allowedOrigin && nextUrl.origin !== allowedOrigin)
         ) {
           return { kind: "network" };
@@ -289,7 +266,7 @@ async function fetchImage(
       : AbortSignal.timeout(timeoutMs);
     let response: UndiciResponse | null = null;
     for (let redirectCount = 0; redirectCount <= 4; redirectCount += 1) {
-      if (!isSafeHttpUrl(currentUrl)) return null;
+      if (!parsePublicHttpUrl(currentUrl)) return null;
       response = await undiciFetch(currentUrl, {
         method: "GET",
         redirect: "manual",
@@ -306,7 +283,7 @@ async function fetchImage(
       await response.body?.cancel();
       if (!location || redirectCount === 4) return null;
       const nextUrl = new URL(location, currentUrl);
-      if (!isSafeHttpUrl(nextUrl.toString())) return null;
+      if (!parsePublicHttpUrl(nextUrl.toString())) return null;
       currentUrl = nextUrl.toString();
     }
     if (!response) return null;
@@ -319,18 +296,18 @@ async function fetchImage(
       await response.body?.cancel();
       return null;
     }
-    const contentLength = Number(response.headers.get("content-length"));
-    if (Number.isFinite(contentLength) && contentLength > 4_500_000) {
+    if (mime !== "image/png" && mime !== "image/jpeg") {
       await response.body?.cancel();
       return null;
     }
-    const buffer = await readImageBuffer(response, 4_500_000);
+    const contentLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > MAX_SCREENSHOT_BYTES) {
+      await response.body?.cancel();
+      return null;
+    }
+    const buffer = await readImageBuffer(response, MAX_SCREENSHOT_BYTES);
     if (!buffer || buffer.byteLength < 3_000) return null;
-    return {
-      name: "capture-page.jpg",
-      mime: mime === "image/png" || mime === "image/jpeg" ? mime : "image/jpeg",
-      dataBase64: buffer.toString("base64"),
-    };
+    return { name: "capture-page.jpg", mime, dataBase64: buffer.toString("base64") };
   } catch {
     return null;
   } finally {
@@ -726,8 +703,11 @@ function auditUrlForStorage(value: string | undefined): string | null {
 }
 
 export const runAudit = createServerFn({ method: "POST" })
-  .validator((input: unknown) => InputSchema.parse(input))
+  .validator((input: unknown) => AuditInputSchema.parse(input))
   .handler(async ({ data }): Promise<RunAuditResult> => {
+    const { assertSameSiteRequest } = await import("./auth/isolation.server");
+    assertSameSiteRequest();
+
     const startedAt = Date.now();
     const id = crypto.randomUUID();
     const { getSql } = await import("@/lib/db");
@@ -781,7 +761,7 @@ export const runAudit = createServerFn({ method: "POST" })
     }
   });
 
-async function executeAudit(data: z.infer<typeof InputSchema>): Promise<RunAuditResult> {
+async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
   const url = data.images.length > 0 ? undefined : data.url?.trim() || undefined;
   if (!url && data.images.length === 0) {
     return {
@@ -802,7 +782,7 @@ async function executeAudit(data: z.infer<typeof InputSchema>): Promise<RunAudit
   let parsedUrl: URL | null = null;
   if (url) {
     const withProtocol = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-    parsedUrl = isSafeHttpUrl(withProtocol);
+    parsedUrl = parsePublicHttpUrl(withProtocol);
     if (!parsedUrl) {
       return { ok: false, errorKind: "input", error: "Ce lien n'est pas valide." };
     }

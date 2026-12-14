@@ -15,7 +15,7 @@ const LoginSchema = z.object({
 const UpdateCredentialsSchema = z.object({
   currentPassword: z.string().min(1).max(256),
   username: z.string().trim().min(3).max(80),
-  newPassword: z.string().min(12).max(256),
+  newPassword: z.string().min(1).max(256),
 });
 const DashboardSchema = z.object({
   section: z.enum(["audits", "messages"]).default("audits"),
@@ -68,14 +68,9 @@ function bootstrapPassword() {
 }
 
 async function sessionSecret() {
-  const configured = process.env.ADMIN_SESSION_SECRET;
-  if (configured && configured.length >= 32) return configured;
-  const globalRef = globalThis as typeof globalThis & { __uxilyseAdminSecret__?: string };
-  if (!globalRef.__uxilyseAdminSecret__) {
-    const { randomBytes } = await import("node:crypto");
-    globalRef.__uxilyseAdminSecret__ = randomBytes(32).toString("hex");
-  }
-  return globalRef.__uxilyseAdminSecret__;
+  const configured = process.env.ADMIN_SESSION_SECRET?.trim();
+  if (!configured) throw new Error("ADMIN_SESSION_SECRET must be configured.");
+  return configured;
 }
 
 async function getCredentialRecord() {
@@ -230,12 +225,6 @@ export const updateAdminCredentials = createServerFn({ method: "POST" })
     if (!(await credentialMatches(record?.username ?? bootstrapUsername(), data.currentPassword))) {
       throw new Error("Le mot de passe actuel est incorrect.");
     }
-    if (process.env.NODE_ENV === "production" && data.newPassword.length < 16) {
-      throw new Error(
-        "En production, le nouveau mot de passe doit contenir au moins 16 caractères.",
-      );
-    }
-
     await persistCredentials(data.username, data.newPassword);
     return { username: data.username };
   });

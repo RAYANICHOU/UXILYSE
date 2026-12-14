@@ -22,6 +22,9 @@ function escapeHtml(value: string) {
 export const createContactRequest = createServerFn({ method: "POST" })
   .validator((input: unknown) => ContactRequestSchema.parse(input))
   .handler(async ({ data }) => {
+    const { assertSameSiteRequest } = await import("./auth/isolation.server");
+    assertSameSiteRequest();
+
     const apiKey = process.env.RESEND_API_KEY?.trim();
     const from = process.env.CONTACT_FROM_EMAIL?.trim();
     if (!apiKey || !from) {

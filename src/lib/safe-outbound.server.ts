@@ -42,6 +42,19 @@ export function isPublicIpAddress(address: string) {
   return false;
 }
 
+export function parsePublicHttpUrl(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.username || url.password) return null;
+    const hostname = url.hostname.replace(/^\[|\]$/g, "");
+    if (isIP(hostname) && !isPublicIpAddress(hostname)) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
 export class NonPublicAddressError extends Error {
   constructor() {
     super("Host must resolve exclusively to public IP addresses.");

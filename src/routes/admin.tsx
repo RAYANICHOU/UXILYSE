@@ -223,9 +223,8 @@ function AdminPage() {
           <div className="max-w-2xl rounded-2xl bg-surface p-6 shadow-border sm:p-8">
             <h2 className="text-title font-semibold">Accès non configuré</h2>
             <p className="mt-3 text-sm leading-relaxed text-muted">
-              Ajoutez <code>ADMIN_PASSWORD</code> (16 caractères minimum) et{" "}
-              <code>ADMIN_SESSION_SECRET</code> (32 caractères minimum) aux variables
-              d’environnement du serveur, puis redémarrez l’application.
+              Ajoutez <code>ADMIN_PASSWORD</code> et <code>ADMIN_SESSION_SECRET</code> aux variables
+              d’environnement du serveur, puis redéployez l’application.
             </p>
             {error ? <p className="mt-4 text-sm text-critical">{error}</p> : null}
           </div>
@@ -333,8 +332,8 @@ function AdminPage() {
               >
                 <h2 className="text-title font-semibold">Identifiants administrateur</h2>
                 <p className="mt-2 text-sm leading-relaxed text-muted">
-                  Le mot de passe est stocké sous forme hachée. Le nouveau mot de passe doit
-                  contenir au moins 12 caractères (16 en production).
+                  Le mot de passe est stocké sous forme hachée. Choisissez un mot de passe difficile
+                  à deviner.
                 </p>
                 <label htmlFor="current-admin-password" className="mt-6 block text-sm font-medium">
                   Mot de passe actuel
@@ -368,7 +367,7 @@ function AdminPage() {
                   id="new-admin-password"
                   type="password"
                   autoComplete="new-password"
-                  minLength={12}
+                  maxLength={256}
                   required
                   value={newPassword}
                   onChange={(event) => setNewPassword(event.target.value)}
@@ -381,7 +380,7 @@ function AdminPage() {
                   id="confirm-admin-password"
                   type="password"
                   autoComplete="new-password"
-                  minLength={12}
+                  maxLength={256}
                   required
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
