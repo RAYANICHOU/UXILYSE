@@ -20,6 +20,9 @@ const UpdateCredentialsSchema = z.object({
 const DashboardSchema = z.object({
   section: z.enum(["audits", "messages"]).default("audits"),
   offset: z.number().int().min(0).max(100_000).default(0),
+  search: z.string().trim().max(120).default(""),
+  auditStatus: z.enum(["all", "pending", "succeeded", "failed"]).default("all"),
+  messageSource: z.enum(["all", "contact", "designer"]).default("all"),
 });
 
 export type AdminAuditItem = {
@@ -48,10 +51,17 @@ export type AdminMessageItem = {
 };
 
 export type AdminDashboardData = {
-  counts: { audits: number; successfulAudits: number; messages: number };
+  counts: {
+    audits: number;
+    successfulAudits: number;
+    pendingAudits: number;
+    failedAudits: number;
+    messages: number;
+  };
   section: "audits" | "messages";
   offset: number;
   pageSize: number;
+  totalItems: number;
   items: AdminAuditItem[] | AdminMessageItem[];
 };
 
@@ -256,11 +266,15 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
     const [counts] = await sql<{
       audits: number;
       successful_audits: number;
+      pending_audits: number;
+      failed_audits: number;
       messages: number;
     }>`
       select
         (select count(*)::int from audit_requests) as audits,
         (select count(*)::int from audit_requests where status = 'succeeded') as successful_audits,
+        (select count(*)::int from audit_requests where status = 'pending') as pending_audits,
+        (select count(*)::int from audit_requests where status = 'failed') as failed_audits,
         (
           (select count(*) from contact_requests) +
           (select count(*) from designer_contact_requests)
@@ -268,6 +282,19 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
     `;
 
     if (data.section === "audits") {
+      const search = data.search.toLocaleLowerCase("fr-FR");
+      const [total] = await sql<{ total: number }>`
+        select count(*)::int as total
+        from audit_requests
+        where (${data.auditStatus} = 'all' or status = ${data.auditStatus})
+          and (
+            ${search} = ''
+            or position(${search} in lower(coalesce(product_name, ''))) > 0
+            or position(${search} in lower(coalesce(url, ''))) > 0
+            or position(${search} in lower(coalesce(error_kind, ''))) > 0
+            or position(${search} in lower(coalesce(id, ''))) > 0
+          )
+      `;
       const items = await sql<{
         id: string;
         url: string | null;
@@ -285,6 +312,14 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         select id, url, image_count, status, duration_ms, score, product_name, report, site,
           error_kind, error_message, created_at::text
         from audit_requests
+        where (${data.auditStatus} = 'all' or status = ${data.auditStatus})
+          and (
+            ${search} = ''
+            or position(${search} in lower(coalesce(product_name, ''))) > 0
+            or position(${search} in lower(coalesce(url, ''))) > 0
+            or position(${search} in lower(coalesce(error_kind, ''))) > 0
+            or position(${search} in lower(coalesce(id, ''))) > 0
+          )
         order by created_at desc, id desc
         limit ${PAGE_SIZE} offset ${data.offset}
       `;
@@ -292,11 +327,14 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         counts: {
           audits: counts?.audits ?? 0,
           successfulAudits: counts?.successful_audits ?? 0,
+          pendingAudits: counts?.pending_audits ?? 0,
+          failedAudits: counts?.failed_audits ?? 0,
           messages: counts?.messages ?? 0,
         },
         section: data.section,
         offset: data.offset,
         pageSize: PAGE_SIZE,
+        totalItems: total?.total ?? 0,
         items: items.map((item) => ({
           id: item.id,
           url: item.url,
@@ -314,6 +352,27 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       };
     }
 
+    const search = data.search.toLocaleLowerCase("fr-FR");
+    const [total] = await sql<{ total: number }>`
+      select count(*)::int as total
+      from (
+        select id, 'contact'::text as source, name, email, message,
+          null::text as designer_id, created_at
+        from contact_requests
+        union all
+        select id, 'designer'::text as source, null::text as name, email, message,
+          designer_id, created_at
+        from designer_contact_requests
+      ) as messages
+      where (${data.messageSource} = 'all' or source = ${data.messageSource})
+        and (
+          ${search} = ''
+          or position(${search} in lower(coalesce(name, ''))) > 0
+          or position(${search} in lower(coalesce(email, ''))) > 0
+          or position(${search} in lower(coalesce(message, ''))) > 0
+          or position(${search} in lower(coalesce(designer_id, ''))) > 0
+        )
+    `;
     const items = await sql<{
       id: string;
       source: AdminMessageItem["source"];
@@ -333,6 +392,14 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
           designer_id, created_at
         from designer_contact_requests
       ) as messages
+      where (${data.messageSource} = 'all' or source = ${data.messageSource})
+        and (
+          ${search} = ''
+          or position(${search} in lower(coalesce(name, ''))) > 0
+          or position(${search} in lower(coalesce(email, ''))) > 0
+          or position(${search} in lower(coalesce(message, ''))) > 0
+          or position(${search} in lower(coalesce(designer_id, ''))) > 0
+        )
       order by created_at desc, id desc
       limit ${PAGE_SIZE} offset ${data.offset}
     `;
@@ -340,11 +407,14 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       counts: {
         audits: counts?.audits ?? 0,
         successfulAudits: counts?.successful_audits ?? 0,
+        pendingAudits: counts?.pending_audits ?? 0,
+        failedAudits: counts?.failed_audits ?? 0,
         messages: counts?.messages ?? 0,
       },
       section: data.section,
       offset: data.offset,
       pageSize: PAGE_SIZE,
+      totalItems: total?.total ?? 0,
       items: items.map((item) => ({
         id: item.id,
         source: item.source,

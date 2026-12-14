@@ -1,8 +1,28 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, ChevronLeft, ChevronRight, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
+import {
+  Activity,
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  Clock3,
+  ExternalLink,
+  FileSearch,
+  LogOut,
+  Mail,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SCORE_KEYS, SCORE_LABELS, SEVERITY_LABELS, type FindingSeverity } from "@/lib/audit-types";
 import {
   getAdminDashboard,
   getAdminSettings,
@@ -20,6 +40,32 @@ export const Route = createFileRoute("/admin")({ component: AdminPage });
 type AdminStatus = { configured: boolean; authenticated: boolean };
 type AdminItem = AdminAuditItem | AdminMessageItem;
 type AdminSection = "audits" | "messages" | "settings";
+type AuditStatusFilter = "all" | AdminAuditItem["status"];
+type MessageSourceFilter = "all" | AdminMessageItem["source"];
+type DashboardFilters = {
+  search: string;
+  auditStatus: AuditStatusFilter;
+  messageSource: MessageSourceFilter;
+};
+
+const EMPTY_FILTERS: DashboardFilters = {
+  search: "",
+  auditStatus: "all",
+  messageSource: "all",
+};
+
+const AUDIT_STATUS_OPTIONS = [
+  { value: "all", label: "Tous les statuts" },
+  { value: "pending", label: "En cours" },
+  { value: "succeeded", label: "Terminés" },
+  { value: "failed", label: "En échec" },
+] as const;
+
+const MESSAGE_SOURCE_OPTIONS = [
+  { value: "all", label: "Toutes les demandes" },
+  { value: "contact", label: "Contacts" },
+  { value: "designer", label: "Designers" },
+] as const;
 
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "medium",
@@ -28,6 +74,14 @@ const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
 
 function formatDate(value: string) {
   return dateFormatter.format(new Date(value));
+}
+
+function isAuditStatusFilter(value: string): value is AuditStatusFilter {
+  return AUDIT_STATUS_OPTIONS.some((option) => option.value === value);
+}
+
+function isMessageSourceFilter(value: string): value is MessageSourceFilter {
+  return MESSAGE_SOURCE_OPTIONS.some((option) => option.value === value);
 }
 
 function AdminPage() {
@@ -39,23 +93,33 @@ function AdminPage() {
   const [newUsername, setNewUsername] = useState("admin");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [search, setSearch] = useState("");
+  const [auditStatus, setAuditStatus] = useState<AuditStatusFilter>("all");
+  const [messageSource, setMessageSource] = useState<MessageSourceFilter>("all");
+  const [filters, setFilters] = useState<DashboardFilters>(EMPTY_FILTERS);
   const [offset, setOffset] = useState(0);
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
   const [selected, setSelected] = useState<AdminItem | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   async function loadDashboard(
     nextSection: "audits" | "messages" = section === "settings" ? "audits" : section,
     nextOffset = offset,
+    nextFilters = filters,
   ) {
     setLoading(true);
     setError("");
+    setNotice("");
     try {
-      const data = await getAdminDashboard({ data: { section: nextSection, offset: nextOffset } });
+      const data = await getAdminDashboard({
+        data: { section: nextSection, offset: nextOffset, ...nextFilters },
+      });
       setDashboard(data);
       setSection(nextSection);
       setOffset(nextOffset);
+      setFilters(nextFilters);
       setSelected(null);
     } catch (loadError) {
       setError(
@@ -66,53 +130,62 @@ function AdminPage() {
     }
   }
 
+  function applyFilters(
+    nextSearch = search,
+    nextAuditStatus = auditStatus,
+    nextMessageSource = messageSource,
+  ) {
+    const nextFilters: DashboardFilters = {
+      search: nextSearch.trim(),
+      auditStatus: nextAuditStatus,
+      messageSource: nextMessageSource,
+    };
+    setFilters(nextFilters);
+    void loadDashboard(section === "settings" ? "audits" : section, 0, nextFilters);
+  }
+
+  function openSection(nextSection: AdminSection) {
+    setError("");
+    setNotice("");
+    if (nextSection === "settings") {
+      setNewUsername(username);
+      setSection(nextSection);
+      return;
+    }
+    void loadDashboard(nextSection, 0, filters);
+  }
+
   useEffect(() => {
     let active = true;
-    getAdminStatus()
-      .then((result) => {
+    async function initialize() {
+      try {
+        const result = await getAdminStatus();
         if (!active) return;
         setStatus(result);
         if (result.authenticated) {
-          void getAdminSettings()
-            .then((settings) => {
-              if (active) {
-                setUsername(settings.username);
-                setNewUsername(settings.username);
-              }
-            })
-            .catch((settingsError: unknown) => {
-              if (active) {
-                setError(
-                  settingsError instanceof Error
-                    ? settingsError.message
-                    : "Impossible de charger les paramètres.",
-                );
-              }
-            });
-          void getAdminDashboard({ data: { section: "audits", offset: 0 } })
-            .then((data) => {
-              if (active) setDashboard(data);
-            })
-            .catch((loadError: unknown) => {
-              if (active) {
-                setError(
-                  loadError instanceof Error
-                    ? loadError.message
-                    : "Impossible de charger les données.",
-                );
-              }
-            });
+          const [settings, data] = await Promise.all([
+            getAdminSettings(),
+            getAdminDashboard({ data: { section: "audits", offset: 0, ...EMPTY_FILTERS } }),
+          ]);
+          if (!active) return;
+          setUsername(settings.username);
+          setNewUsername(settings.username);
+          setDashboard(data);
         }
-      })
-      .catch((loadError: unknown) => {
+      } catch (loadError) {
         if (active) {
           setError(
             loadError instanceof Error
               ? loadError.message
-              : "Impossible de vérifier l'accès administrateur.",
+              : "Impossible de charger l’administration.",
           );
         }
-      });
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void initialize();
     return () => {
       active = false;
     };
@@ -122,15 +195,19 @@ function AdminPage() {
     event.preventDefault();
     setLoading(true);
     setError("");
+    setNotice("");
     try {
       const result = await loginAdmin({ data: { username, password } });
       setPassword("");
       setUsername(result.username);
       setNewUsername(result.username);
       setStatus({ configured: true, authenticated: true });
-      await loadDashboard("audits", 0);
+      await loadDashboard("audits", 0, EMPTY_FILTERS);
       setSection("audits");
       setCurrentPassword("");
+      setSearch("");
+      setAuditStatus("all");
+      setMessageSource("all");
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : "Connexion impossible.");
     } finally {
@@ -141,6 +218,7 @@ function AdminPage() {
   async function saveCredentials(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setNotice("");
     if (newPassword !== confirmPassword) {
       setError("La confirmation du nouveau mot de passe ne correspond pas.");
       return;
@@ -157,6 +235,7 @@ function AdminPage() {
       setNewPassword("");
       setConfirmPassword("");
       setError("");
+      setNotice("Les identifiants administrateur ont été mis à jour.");
       setSection("settings");
     } catch (saveError) {
       setError(
@@ -172,6 +251,7 @@ function AdminPage() {
   async function signOut() {
     setLoading(true);
     setError("");
+    setNotice("");
     try {
       await logoutAdmin();
       setDashboard(null);
@@ -184,9 +264,15 @@ function AdminPage() {
     }
   }
 
+  const visibleItems = dashboard?.section === section ? dashboard.items : [];
+  const totalItems = dashboard?.section === section ? dashboard.totalItems : 0;
+  const pageSize = dashboard?.pageSize ?? 50;
+  const hasActiveFilters =
+    filters.search !== "" || filters.auditStatus !== "all" || filters.messageSource !== "all";
+
   return (
-    <main className="min-h-dvh bg-bg px-5 pb-16 text-ink sm:px-8">
-      <header className="mx-auto flex max-w-6xl items-center justify-between border-b border-line py-5">
+    <main className="min-h-dvh bg-bg px-4 pb-16 text-ink sm:px-8">
+      <header className="mx-auto flex max-w-7xl items-center justify-between border-b border-line py-4">
         <Link
           to="/"
           className="inline-flex min-h-11 items-center gap-2 text-sm text-muted hover:text-ink"
@@ -195,51 +281,96 @@ function AdminPage() {
           Retour au site
         </Link>
         {status?.authenticated ? (
-          <Button variant="ghost" size="sm" onClick={() => void signOut()} disabled={loading}>
-            <LogOut className="size-4" />
-            Déconnexion
-          </Button>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="hidden items-center gap-2 sm:flex">
+              <span className="grid size-9 place-items-center rounded-full bg-wash text-sm font-semibold text-accent">
+                {username.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="max-w-40">
+                <p className="text-caption text-subtle">Connecté en tant que</p>
+                <p className="truncate text-sm font-medium">{username}</p>
+              </div>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void signOut()}
+              disabled={loading}
+              aria-label="Se déconnecter"
+            >
+              <LogOut className="size-4" />
+              <span className="hidden sm:inline">Déconnexion</span>
+            </Button>
+          </div>
         ) : null}
       </header>
 
-      <section className="mx-auto max-w-6xl pt-10 sm:pt-14">
-        <div className="mb-8 flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-full bg-surface text-accent shadow-border">
-            <ShieldCheck className="size-5" />
-          </span>
+      <section className="mx-auto max-w-7xl pt-8 sm:pt-12">
+        <div className="mb-8 flex flex-col gap-5 sm:mb-10 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-caption font-medium uppercase tracking-[0.16em] text-muted">
+            <p className="mb-2 inline-flex items-center gap-2 text-caption font-medium uppercase tracking-[0.16em] text-muted">
+              <ShieldCheck className="size-4 text-accent" />
               Espace sécurisé
             </p>
             <h1 className="text-display font-semibold tracking-tight">Administration</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
+              Suivez les audits, retrouvez les demandes reçues et gérez les accès.
+            </p>
           </div>
         </div>
 
         {status === null ? (
-          <p className="rounded-2xl bg-surface p-6 text-sm text-muted shadow-border">
-            Vérification de l’accès…
-          </p>
+          <div
+            className="flex items-center gap-3 rounded-2xl bg-surface p-6 text-sm text-muted shadow-border"
+            role="status"
+            aria-live="polite"
+          >
+            <RefreshCw className="size-4 animate-spin text-accent" />
+            {error || "Vérification de l’accès administrateur…"}
+          </div>
         ) : !status.configured ? (
-          <div className="max-w-2xl rounded-2xl bg-surface p-6 shadow-border sm:p-8">
+          <div className="max-w-2xl rounded-3xl border border-line/70 bg-surface p-6 shadow-border sm:p-8">
+            <div className="mb-4 grid size-11 place-items-center rounded-2xl bg-wash text-accent">
+              <ShieldCheck className="size-5" />
+            </div>
             <h2 className="text-title font-semibold">Accès non configuré</h2>
             <p className="mt-3 text-sm leading-relaxed text-muted">
               Ajoutez <code>ADMIN_PASSWORD</code> et <code>ADMIN_SESSION_SECRET</code> aux variables
               d’environnement du serveur, puis redéployez l’application.
             </p>
-            {error ? <p className="mt-4 text-sm text-critical">{error}</p> : null}
+            <p className="mt-4 rounded-xl bg-wash p-4 text-sm leading-relaxed text-muted">
+              Gardez ces valeurs confidentielles et configurez-les uniquement côté serveur, dans les
+              variables d’environnement de Vercel.
+            </p>
+            {error ? (
+              <p role="alert" className="mt-4 text-sm text-critical">
+                {error}
+              </p>
+            ) : null}
           </div>
         ) : !status.authenticated ? (
           <form
             onSubmit={submitLogin}
-            className="max-w-md rounded-2xl bg-surface p-6 shadow-border sm:p-8"
+            className="max-w-xl rounded-3xl border border-line/70 bg-surface p-6 shadow-border sm:p-9"
           >
-            <h2 className="text-title font-semibold">Connexion administrateur</h2>
-            <label htmlFor="admin-username" className="mt-6 block text-sm font-medium">
+            <div className="mb-6 flex items-start gap-3">
+              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-wash text-accent">
+                <ShieldCheck className="size-5" />
+              </span>
+              <div>
+                <h2 className="text-title font-semibold">Connexion administrateur</h2>
+                <p className="mt-1 text-sm leading-relaxed text-muted">
+                  Connectez-vous avec les identifiants de l’espace sécurisé.
+                </p>
+              </div>
+            </div>
+            <label htmlFor="admin-username" className="block text-sm font-medium">
               Nom d’utilisateur
             </label>
             <Input
               id="admin-username"
               autoComplete="username"
+              maxLength={80}
               required
               value={username}
               onChange={(event) => setUsername(event.target.value)}
@@ -252,6 +383,7 @@ function AdminPage() {
               id="admin-password"
               type="password"
               autoComplete="current-password"
+              maxLength={256}
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -262,46 +394,87 @@ function AdminPage() {
                 {error}
               </p>
             ) : null}
-            <Button type="submit" disabled={loading} className="mt-5 w-full">
+            <Button type="submit" disabled={loading} className="mt-6 w-full">
+              {loading ? (
+                <RefreshCw className="size-4 animate-spin" />
+              ) : (
+                <ShieldCheck className="size-4" />
+              )}
               {loading ? "Connexion…" : "Se connecter"}
             </Button>
           </form>
         ) : (
           <>
-            <div className="mb-7 grid gap-3 sm:grid-cols-3">
-              <StatCard label="Audits conservés (90 jours)" value={dashboard?.counts.audits} />
-              <StatCard label="Audits réussis" value={dashboard?.counts.successfulAudits} />
-              <StatCard label="Messages reçus" value={dashboard?.counts.messages} />
+            <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+              <StatCard
+                label="Audits · 90 jours"
+                value={dashboard?.counts.audits}
+                icon={Activity}
+              />
+              <StatCard
+                label="Réussis"
+                value={dashboard?.counts.successfulAudits}
+                icon={CheckCircle2}
+                tone="positive"
+              />
+              <StatCard
+                label="En cours"
+                value={dashboard?.counts.pendingAudits}
+                icon={Clock3}
+                tone="warning"
+              />
+              <StatCard
+                label="En échec"
+                value={dashboard?.counts.failedAudits}
+                icon={CircleAlert}
+                tone="critical"
+              />
+              <StatCard label="Messages reçus" value={dashboard?.counts.messages} icon={Mail} />
             </div>
 
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex gap-2" role="tablist" aria-label="Données administratives">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div
+                className="flex flex-wrap gap-2"
+                role="tablist"
+                aria-label="Sections d’administration"
+              >
                 <Button
                   type="button"
+                  role="tab"
+                  id="admin-tab-audits"
+                  aria-controls="admin-panel"
+                  aria-selected={section === "audits"}
                   variant={section === "audits" ? "default" : "outline"}
-                  onClick={() => void loadDashboard("audits", 0)}
+                  onClick={() => openSection("audits")}
                   disabled={loading}
                 >
+                  <FileSearch className="size-4" />
                   Audits
                 </Button>
                 <Button
                   type="button"
+                  role="tab"
+                  id="admin-tab-messages"
+                  aria-controls="admin-panel"
+                  aria-selected={section === "messages"}
                   variant={section === "messages" ? "default" : "outline"}
-                  onClick={() => void loadDashboard("messages", 0)}
+                  onClick={() => openSection("messages")}
                   disabled={loading}
                 >
+                  <Mail className="size-4" />
                   Messages
                 </Button>
                 <Button
                   type="button"
+                  role="tab"
+                  id="admin-tab-settings"
+                  aria-controls="admin-panel"
+                  aria-selected={section === "settings"}
                   variant={section === "settings" ? "default" : "outline"}
-                  onClick={() => {
-                    setError("");
-                    setNewUsername(username);
-                    setSection("settings");
-                  }}
+                  onClick={() => openSection("settings")}
                   disabled={loading}
                 >
+                  <ShieldCheck className="size-4" />
                   Paramètres
                 </Button>
               </div>
@@ -310,7 +483,7 @@ function AdminPage() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => void loadDashboard()}
+                  onClick={() => void loadDashboard(section, offset, filters)}
                   disabled={loading}
                 >
                   <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
@@ -318,6 +491,16 @@ function AdminPage() {
                 </Button>
               ) : null}
             </div>
+
+            {notice ? (
+              <p
+                role="status"
+                aria-live="polite"
+                className="mb-4 rounded-xl border border-praise/20 bg-praise/10 p-4 text-sm text-praise"
+              >
+                {notice}
+              </p>
+            ) : null}
 
             {error ? (
               <p role="alert" className="mb-4 rounded-xl bg-surface p-4 text-sm text-critical">
@@ -328,97 +511,245 @@ function AdminPage() {
             {section === "settings" ? (
               <form
                 onSubmit={saveCredentials}
-                className="max-w-xl rounded-2xl bg-surface p-6 shadow-border sm:p-8"
+                role="tabpanel"
+                id="admin-panel"
+                aria-labelledby="admin-tab-settings"
+                className="max-w-3xl rounded-3xl border border-line/70 bg-surface p-6 shadow-border sm:p-8"
               >
-                <h2 className="text-title font-semibold">Identifiants administrateur</h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
-                  Le mot de passe est stocké sous forme hachée. Choisissez un mot de passe difficile
-                  à deviner.
-                </p>
-                <label htmlFor="current-admin-password" className="mt-6 block text-sm font-medium">
-                  Mot de passe actuel
-                </label>
-                <Input
-                  id="current-admin-password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={currentPassword}
-                  onChange={(event) => setCurrentPassword(event.target.value)}
-                  className="mt-2"
-                />
-                <label htmlFor="new-admin-username" className="mt-4 block text-sm font-medium">
-                  Nouveau nom d’utilisateur
-                </label>
-                <Input
-                  id="new-admin-username"
-                  autoComplete="username"
-                  minLength={3}
-                  maxLength={80}
-                  required
-                  value={newUsername}
-                  onChange={(event) => setNewUsername(event.target.value)}
-                  className="mt-2"
-                />
-                <label htmlFor="new-admin-password" className="mt-4 block text-sm font-medium">
-                  Nouveau mot de passe
-                </label>
-                <Input
-                  id="new-admin-password"
-                  type="password"
-                  autoComplete="new-password"
-                  maxLength={256}
-                  required
-                  value={newPassword}
-                  onChange={(event) => setNewPassword(event.target.value)}
-                  className="mt-2"
-                />
-                <label htmlFor="confirm-admin-password" className="mt-4 block text-sm font-medium">
-                  Confirmer le nouveau mot de passe
-                </label>
-                <Input
-                  id="confirm-admin-password"
-                  type="password"
-                  autoComplete="new-password"
-                  maxLength={256}
-                  required
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  className="mt-2"
-                />
-                {error ? (
-                  <p role="alert" className="mt-4 text-sm text-critical">
-                    {error}
-                  </p>
-                ) : null}
-                <Button type="submit" disabled={loading} className="mt-5">
-                  {loading ? "Enregistrement…" : "Enregistrer les identifiants"}
-                </Button>
-              </form>
-            ) : (
-              <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)]">
-                <div className="min-h-72 overflow-hidden rounded-2xl bg-surface shadow-border">
-                  <div className="border-b border-line px-5 py-4">
-                    <h2 className="font-semibold">
-                      {section === "audits" ? "Requêtes d’audit" : "Messages reçus"}
-                    </h2>
-                    <p className="mt-1 text-caption text-muted">
-                      {section === "audits"
-                        ? "Les captures ne sont pas conservées."
-                        : "Demandes de contact et messages aux designers."}
+                <div className="mb-7 flex items-start gap-3">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-wash text-accent">
+                    <ShieldCheck className="size-5" />
+                  </span>
+                  <div>
+                    <h2 className="text-title font-semibold">Sécurité du compte</h2>
+                    <p className="mt-1 text-sm leading-relaxed text-muted">
+                      Modifiez votre nom d’utilisateur ou votre mot de passe administrateur.
                     </p>
                   </div>
-                  <AdminList
-                    section={section}
-                    items={dashboard?.items ?? []}
-                    selectedId={selected?.id ?? null}
-                    onSelect={setSelected}
-                  />
-                  <div className="flex items-center justify-between border-t border-line px-4 py-3">
-                    <span className="text-caption text-muted">
-                      {dashboard?.items.length
-                        ? `${offset + 1}–${offset + dashboard.items.length}`
-                        : "Aucun résultat"}
+                </div>
+                <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+                  <label htmlFor="current-admin-password" className="block text-sm font-medium">
+                    Mot de passe actuel
+                    <Input
+                      id="current-admin-password"
+                      type="password"
+                      autoComplete="current-password"
+                      maxLength={256}
+                      required
+                      value={currentPassword}
+                      onChange={(event) => setCurrentPassword(event.target.value)}
+                      className="mt-2"
+                    />
+                  </label>
+                  <label htmlFor="new-admin-username" className="block text-sm font-medium">
+                    Nouveau nom d’utilisateur
+                    <Input
+                      id="new-admin-username"
+                      autoComplete="username"
+                      minLength={3}
+                      maxLength={80}
+                      required
+                      value={newUsername}
+                      onChange={(event) => setNewUsername(event.target.value)}
+                      className="mt-2"
+                    />
+                  </label>
+                  <label htmlFor="new-admin-password" className="block text-sm font-medium">
+                    Nouveau mot de passe
+                    <Input
+                      id="new-admin-password"
+                      type="password"
+                      autoComplete="new-password"
+                      maxLength={256}
+                      required
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      className="mt-2"
+                    />
+                  </label>
+                  <label htmlFor="confirm-admin-password" className="block text-sm font-medium">
+                    Confirmer le nouveau mot de passe
+                    <Input
+                      id="confirm-admin-password"
+                      type="password"
+                      autoComplete="new-password"
+                      maxLength={256}
+                      required
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      className="mt-2"
+                    />
+                  </label>
+                </div>
+                <p className="mt-5 rounded-2xl bg-wash/70 p-4 text-sm leading-relaxed text-muted">
+                  Le mot de passe est stocké sous forme hachée. Aucun minimum de longueur n’est
+                  imposé; privilégiez toutefois une phrase de passe longue et unique.
+                </p>
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <Button type="submit" disabled={loading}>
+                    {loading ? (
+                      <RefreshCw className="size-4 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="size-4" />
+                    )}
+                    {loading ? "Enregistrement…" : "Enregistrer les changements"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={loading}
+                    onClick={() => {
+                      setError("");
+                      setNotice("");
+                      setNewUsername(username);
+                      setCurrentPassword("");
+                      setNewPassword("");
+                      setConfirmPassword("");
+                    }}
+                  >
+                    Annuler
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <section
+                role="tabpanel"
+                id="admin-panel"
+                aria-labelledby={section === "audits" ? "admin-tab-audits" : "admin-tab-messages"}
+                className="overflow-hidden rounded-3xl border border-line/70 bg-surface shadow-border"
+              >
+                <div className="flex flex-col gap-3 border-b border-line px-4 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+                  <div>
+                    <h2 className="text-title font-semibold">
+                      {section === "audits" ? "Historique des audits" : "Boîte de réception"}
+                    </h2>
+                    <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
+                      {section === "audits"
+                        ? "Les captures sont traitées puis supprimées; seuls les résultats sont conservés 90 jours."
+                        : "Retrouvez les demandes de contact et les messages adressés aux designers."}
+                    </p>
+                  </div>
+                  <span className="inline-flex w-fit items-center gap-2 rounded-full bg-wash px-3 py-1.5 text-caption font-medium text-muted">
+                    <span className="size-1.5 rounded-full bg-accent" />
+                    {totalItems} résultat{totalItems === 1 ? "" : "s"}
+                  </span>
+                </div>
+
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    applyFilters();
+                  }}
+                  className="flex flex-col gap-3 border-b border-line bg-wash/20 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:px-6"
+                >
+                  <div className="relative min-w-0 flex-1 sm:min-w-56">
+                    <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-subtle" />
+                    <Input
+                      aria-label={
+                        section === "audits"
+                          ? "Rechercher dans les audits"
+                          : "Rechercher dans les messages"
+                      }
+                      placeholder={
+                        section === "audits"
+                          ? "Nom du produit, URL ou erreur…"
+                          : "Nom, e-mail ou contenu du message…"
+                      }
+                      maxLength={120}
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      className="pl-11"
+                    />
+                  </div>
+                  {section === "audits" ? (
+                    <select
+                      aria-label="Filtrer les audits par statut"
+                      value={auditStatus}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        if (!isAuditStatusFilter(value)) return;
+                        setAuditStatus(value);
+                        applyFilters(search, value, messageSource);
+                      }}
+                      className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      {AUDIT_STATUS_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <select
+                      aria-label="Filtrer les messages par type"
+                      value={messageSource}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        if (!isMessageSourceFilter(value)) return;
+                        setMessageSource(value);
+                        applyFilters(search, auditStatus, value);
+                      }}
+                      className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      {MESSAGE_SOURCE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <Button type="submit" variant="outline" disabled={loading}>
+                    <SlidersHorizontal className="size-4" />
+                    Filtrer
+                  </Button>
+                  {hasActiveFilters || search.trim() !== "" ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={loading}
+                      onClick={() => {
+                        setSearch("");
+                        setAuditStatus("all");
+                        setMessageSource("all");
+                        applyFilters("", "all", "all");
+                      }}
+                    >
+                      Effacer
+                    </Button>
+                  ) : null}
+                </form>
+
+                <div
+                  className="grid lg:grid-cols-[minmax(0,1.05fr)_minmax(18rem,0.95fr)]"
+                  aria-busy={loading}
+                >
+                  <div className="min-w-0 border-b border-line lg:border-b-0 lg:border-r">
+                    <AdminList
+                      section={section}
+                      items={visibleItems}
+                      selectedId={selected?.id ?? null}
+                      onSelect={setSelected}
+                      loading={loading}
+                      hasFilters={hasActiveFilters || search.trim() !== ""}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <AdminDetails item={selected} />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-3 border-t border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                  <span className="text-caption text-muted" aria-live="polite">
+                    {totalItems > 0
+                      ? `${offset + 1}–${Math.min(offset + visibleItems.length, totalItems)} sur ${totalItems}`
+                      : hasActiveFilters || search.trim() !== ""
+                        ? "Aucun résultat pour ces filtres"
+                        : "Aucun enregistrement"}
+                  </span>
+                  <div className="flex items-center justify-between gap-3 sm:justify-end">
+                    <span className="text-caption text-subtle">
+                      Page {Math.floor(offset / pageSize) + 1} sur{" "}
+                      {Math.max(1, Math.ceil(totalItems / pageSize))}
                     </span>
                     <div className="flex gap-1">
                       <Button
@@ -427,7 +758,9 @@ function AdminPage() {
                         size="icon"
                         aria-label="Page précédente"
                         disabled={loading || offset === 0}
-                        onClick={() => void loadDashboard(section, Math.max(0, offset - 50))}
+                        onClick={() =>
+                          void loadDashboard(section, Math.max(0, offset - pageSize), filters)
+                        }
                       >
                         <ChevronLeft className="size-4" />
                       </Button>
@@ -436,16 +769,15 @@ function AdminPage() {
                         variant="ghost"
                         size="icon"
                         aria-label="Page suivante"
-                        disabled={loading || (dashboard?.items.length ?? 0) < 50}
-                        onClick={() => void loadDashboard(section, offset + 50)}
+                        disabled={loading || offset + pageSize >= totalItems}
+                        onClick={() => void loadDashboard(section, offset + pageSize, filters)}
                       >
                         <ChevronRight className="size-4" />
                       </Button>
                     </div>
                   </div>
                 </div>
-                <AdminDetails item={selected} />
-              </div>
+              </section>
             )}
           </>
         )}
@@ -454,12 +786,56 @@ function AdminPage() {
   );
 }
 
-function StatCard({ label, value }: { label: string; value: number | undefined }) {
+function StatCard({
+  label,
+  value,
+  icon: Icon,
+  tone = "neutral",
+}: {
+  label: string;
+  value: number | undefined;
+  icon: LucideIcon;
+  tone?: "neutral" | "positive" | "warning" | "critical";
+}) {
+  const toneClass = {
+    neutral: "bg-accent/10 text-accent",
+    positive: "bg-praise/10 text-praise",
+    warning: "bg-major/10 text-major",
+    critical: "bg-critical/10 text-critical",
+  }[tone];
+
   return (
-    <div className="rounded-2xl bg-surface p-5 shadow-border">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-2 text-3xl font-semibold tracking-tight">{value ?? "—"}</p>
+    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-line/70 bg-surface p-4 shadow-border sm:p-5">
+      <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${toneClass}`}>
+        <Icon className="size-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-2xl font-semibold tracking-tight tabular-nums">{value ?? "—"}</p>
+        <p className="truncate text-caption text-muted">{label}</p>
+      </div>
     </div>
+  );
+}
+
+const AUDIT_STATUS_LABELS: Record<AdminAuditItem["status"], string> = {
+  pending: "En cours",
+  succeeded: "Terminé",
+  failed: "En échec",
+};
+
+const AUDIT_STATUS_CLASSES: Record<AdminAuditItem["status"], string> = {
+  pending: "bg-major/10 text-major",
+  succeeded: "bg-praise/10 text-praise",
+  failed: "bg-critical/10 text-critical",
+};
+
+function AuditStatusBadge({ status }: { status: AdminAuditItem["status"] }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-caption font-medium ${AUDIT_STATUS_CLASSES[status]}`}
+    >
+      {AUDIT_STATUS_LABELS[status]}
+    </span>
   );
 }
 
@@ -468,17 +844,59 @@ function AdminList({
   items,
   selectedId,
   onSelect,
+  loading,
+  hasFilters,
 }: {
   section: "audits" | "messages";
   items: AdminItem[];
   selectedId: string | null;
   onSelect: (item: AdminItem) => void;
+  loading: boolean;
+  hasFilters: boolean;
 }) {
+  if (loading && items.length === 0) {
+    return (
+      <div className="space-y-4 p-5" role="status" aria-label="Chargement des résultats">
+        {[0, 1, 2, 3].map((row) => (
+          <div
+            key={row}
+            className="animate-pulse space-y-2 border-b border-line pb-4 last:border-0"
+          >
+            <div className="h-4 w-2/3 rounded-full bg-wash" />
+            <div className="h-3 w-1/2 rounded-full bg-wash" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   if (items.length === 0) {
     return (
-      <p className="px-5 py-12 text-center text-sm text-muted">
-        {section === "audits" ? "Aucun audit enregistré." : "Aucun message enregistré."}
-      </p>
+      <div className="grid min-h-72 place-items-center px-6 py-12 text-center">
+        <div>
+          <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-wash text-muted">
+            {hasFilters ? (
+              <Search className="size-5" aria-hidden="true" />
+            ) : section === "audits" ? (
+              <FileSearch className="size-5" aria-hidden="true" />
+            ) : (
+              <Mail className="size-5" aria-hidden="true" />
+            )}
+          </span>
+          <p className="mt-4 text-sm font-medium">
+            {hasFilters
+              ? "Aucun résultat pour cette recherche"
+              : section === "audits"
+                ? "Aucun audit enregistré"
+                : "Aucun message reçu"}
+          </p>
+          <p className="mt-1 max-w-xs text-caption leading-relaxed text-muted">
+            {hasFilters
+              ? "Essayez un autre terme ou retirez certains filtres."
+              : "Les nouveaux enregistrements apparaîtront ici."}
+          </p>
+        </div>
+      </div>
     );
   }
 
@@ -487,27 +905,44 @@ function AdminList({
       {items.map((item) => {
         const isMessage = "source" in item;
         const title = isMessage
-          ? item.name || (item.designerId ? `Message pour ${item.designerId}` : item.email)
+          ? item.name ||
+            (item.designerId ? "Message à un designer" : item.email) ||
+            "Message sans nom"
           : item.productName || item.url || "Audit par captures";
         const subtitle = isMessage
           ? `${item.email ?? "E-mail non renseigné"} · ${item.source === "contact" ? "Contact" : "Designer"}`
-          : `${item.status === "succeeded" ? "Terminé" : item.status === "pending" ? "En cours" : "Échec"} · ${
-              item.url ? "URL" : `${item.imageCount} capture${item.imageCount > 1 ? "s" : ""}`
-            }`;
+          : `${item.url ? "Audit par URL" : `${item.imageCount} capture${item.imageCount === 1 ? "" : "s"}`}`;
+        const isSelected = selectedId === item.id;
 
         return (
           <li key={`${isMessage ? "message" : "audit"}-${item.id}`}>
             <button
               type="button"
               onClick={() => onSelect(item)}
-              aria-current={selectedId === item.id ? "true" : undefined}
-              className={`w-full px-5 py-4 text-left transition-colors hover:bg-wash/50 ${
-                selectedId === item.id ? "bg-wash/50" : ""
+              aria-pressed={isSelected}
+              className={`w-full px-4 py-4 text-left transition-colors hover:bg-wash/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5 ${
+                isSelected ? "bg-wash/60" : ""
               }`}
             >
-              <span className="block truncate text-sm font-medium">{title}</span>
-              <span className="mt-1 block truncate text-caption text-muted">{subtitle}</span>
-              <span className="mt-1 block text-caption text-subtle">
+              <span className="flex items-start justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold">{title}</span>
+                  <span className="mt-1 block truncate text-caption text-muted">{subtitle}</span>
+                </span>
+                {isMessage ? (
+                  <span className="shrink-0 rounded-full bg-wash px-2.5 py-1 text-caption text-muted">
+                    {item.source === "contact" ? "Contact" : "Designer"}
+                  </span>
+                ) : (
+                  <AuditStatusBadge status={item.status} />
+                )}
+              </span>
+              {isMessage && item.message ? (
+                <span className="mt-3 block line-clamp-2 text-sm leading-relaxed text-muted">
+                  {item.message}
+                </span>
+              ) : null}
+              <span className="mt-3 block text-caption text-subtle">
                 {formatDate(item.createdAt)}
               </span>
             </button>
@@ -518,101 +953,313 @@ function AdminList({
   );
 }
 
+const FINDING_SEVERITY_CLASSES: Record<FindingSeverity, string> = {
+  critical: "bg-critical/10 text-critical",
+  major: "bg-major/10 text-major",
+  minor: "bg-wash text-muted",
+  praise: "bg-praise/10 text-praise",
+};
+
 function AdminDetails({ item }: { item: AdminItem | null }) {
   if (!item) {
     return (
-      <div className="grid min-h-72 place-items-center rounded-2xl bg-surface p-6 text-center text-sm text-muted shadow-border">
-        Sélectionnez une ligne pour consulter les détails.
+      <div className="grid min-h-72 place-items-center p-8 text-center">
+        <div>
+          <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-wash text-accent">
+            <Sparkles className="size-5" aria-hidden="true" />
+          </span>
+          <p className="mt-4 text-sm font-medium">Un aperçu, à portée de clic</p>
+          <p className="mt-1 max-w-xs text-caption leading-relaxed text-muted">
+            Sélectionnez un audit ou un message pour consulter ses informations détaillées.
+          </p>
+        </div>
       </div>
     );
   }
 
   if ("source" in item) {
     return (
-      <article className="self-start rounded-2xl bg-surface p-5 shadow-border sm:p-6">
-        <p className="text-caption uppercase tracking-wide text-muted">
-          {item.source === "contact" ? "Demande de contact" : "Message à un designer"}
-        </p>
-        <h2 className="mt-2 break-words text-title font-semibold">
-          {item.name || item.designerId || item.email}
-        </h2>
-        {item.email ? (
-          <a
-            className="mt-2 inline-block break-all text-sm text-accent"
-            href={`mailto:${item.email}`}
-          >
-            {item.email}
-          </a>
-        ) : (
-          <p className="mt-2 text-sm text-muted">E-mail non renseigné</p>
-        )}
-        <p className="mt-4 text-caption text-muted">{formatDate(item.createdAt)}</p>
+      <article className="p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-caption font-medium uppercase tracking-wide text-muted">
+              {item.source === "contact" ? "Demande de contact" : "Message à un designer"}
+            </p>
+            <h2 className="mt-2 break-words text-title font-semibold">
+              {item.name || item.designerId || item.email || "Message sans nom"}
+            </h2>
+          </div>
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-wash text-accent">
+            <Mail className="size-5" aria-hidden="true" />
+          </span>
+        </div>
+        <p className="mt-2 text-caption text-muted">{formatDate(item.createdAt)}</p>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          {item.email ? (
+            <>
+              <span className="break-all text-sm text-ink">{item.email}</span>
+              <a
+                className="inline-flex min-h-10 items-center gap-2 rounded-pill bg-ink px-4 text-sm font-medium text-bg transition-opacity hover:opacity-85"
+                href={`mailto:${item.email}?subject=${encodeURIComponent("Réponse à votre demande sur Uxilyse")}`}
+              >
+                <Mail className="size-4" aria-hidden="true" />
+                Répondre par e-mail
+              </a>
+            </>
+          ) : (
+            <p className="text-sm text-muted">E-mail non renseigné</p>
+          )}
+        </div>
         {item.designerId ? (
-          <p className="mt-3 text-sm text-muted">Designer : {item.designerId}</p>
+          <p className="mt-4 rounded-xl bg-wash/60 px-3 py-2 text-sm text-muted">
+            Designer concerné : <span className="font-medium text-ink">{item.designerId}</span>
+          </p>
         ) : null}
-        <p className="mt-5 whitespace-pre-wrap break-words text-sm leading-relaxed">
-          {item.message}
-        </p>
+        <div className="mt-6 rounded-2xl border border-line/70 bg-bg/60 p-4 sm:p-5">
+          <p className="mb-2 text-caption font-medium uppercase tracking-wide text-muted">
+            Contenu du message
+          </p>
+          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{item.message}</p>
+        </div>
       </article>
     );
   }
 
+  const report = item.report;
+  const score = item.score ?? report?.score ?? null;
+
   return (
-    <article className="self-start rounded-2xl bg-surface p-5 shadow-border sm:p-6">
-      <p className="text-caption uppercase tracking-wide text-muted">Détail de l’audit</p>
-      <h2 className="mt-2 break-words text-title font-semibold">
-        {item.productName || item.url || "Audit par captures"}
-      </h2>
-      <p className="mt-2 text-sm text-muted">{formatDate(item.createdAt)}</p>
-      <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-        <div>
-          <dt className="text-caption text-muted">Statut</dt>
-          <dd className="mt-1">{item.status}</dd>
+    <article className="p-5 sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-caption font-medium uppercase tracking-wide text-muted">
+            Détail de l’audit
+          </p>
+          <h2 className="mt-2 break-words text-title font-semibold">
+            {item.productName || item.url || "Audit par captures"}
+          </h2>
         </div>
-        <div>
-          <dt className="text-caption text-muted">Score</dt>
-          <dd className="mt-1">{item.score ?? "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-caption text-muted">Durée</dt>
-          <dd className="mt-1">
-            {item.durationMs === null ? "—" : `${(item.durationMs / 1000).toFixed(1)} s`}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-caption text-muted">Captures envoyées</dt>
-          <dd className="mt-1">{item.imageCount}</dd>
-        </div>
+        <AuditStatusBadge status={item.status} />
+      </div>
+      <p className="mt-2 text-caption text-muted">{formatDate(item.createdAt)}</p>
+      <dl className="mt-5 grid grid-cols-2 gap-3">
+        <DetailMetric label="Score" value={score === null ? "—" : `${score}/100`} />
+        <DetailMetric
+          label="Durée"
+          value={item.durationMs === null ? "—" : `${(item.durationMs / 1000).toFixed(1)} s`}
+        />
+        <DetailMetric label="Captures" value={String(item.imageCount)} />
+        <DetailMetric label="Identifiant" value={item.id} />
       </dl>
       {item.url ? (
         <a
-          className="mt-4 block break-all text-sm text-accent"
+          className="mt-4 inline-flex max-w-full items-center gap-2 break-all text-sm text-accent hover:underline"
           href={item.url}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
         >
-          {item.url}
+          <span className="min-w-0 break-all">{item.url}</span>
+          <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
         </a>
       ) : null}
       {item.errorMessage ? (
-        <p className="mt-4 rounded-xl bg-wash p-3 text-sm text-critical">
-          {item.errorKind ? `${item.errorKind} · ` : ""}
-          {item.errorMessage}
-        </p>
+        <div role="alert" className="mt-5 rounded-2xl border border-critical/20 bg-critical/10 p-4">
+          <p className="text-sm font-semibold text-critical">
+            {item.errorKind ? `${item.errorKind} · ` : ""}
+            Échec de l’audit
+          </p>
+          <p className="mt-1 break-words text-sm leading-relaxed text-critical">
+            {item.errorMessage}
+          </p>
+        </div>
       ) : null}
-      {item.report ? (
-        <>
-          <p className="mt-5 text-sm leading-relaxed text-muted">{item.report.summary}</p>
-          <details className="mt-4 rounded-xl bg-wash p-3">
-            <summary className="cursor-pointer text-sm font-medium">
-              Voir le rapport complet
-            </summary>
-            <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed">
-              {JSON.stringify({ report: item.report, site: item.site }, null, 2)}
-            </pre>
-          </details>
-        </>
+      {report ? (
+        <div className="mt-6 space-y-6 border-t border-line pt-6">
+          <section>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-semibold">Synthèse</h3>
+              <span className="rounded-full bg-accent/10 px-3 py-1 text-sm font-semibold text-accent">
+                {report.score}/100
+              </span>
+            </div>
+            {report.verdict ? <p className="mt-2 text-sm font-medium">{report.verdict}</p> : null}
+            <p className="mt-2 text-sm leading-relaxed text-muted">{report.summary}</p>
+          </section>
+
+          <section>
+            <h3 className="mb-3 font-semibold">Scores par critère</h3>
+            <div className="space-y-3">
+              {SCORE_KEYS.map((key) => (
+                <ScoreMetric key={key} label={SCORE_LABELS[key]} score={report.scores[key]} />
+              ))}
+            </div>
+          </section>
+
+          {report.quickWins.length > 0 ? (
+            <section>
+              <h3 className="mb-3 font-semibold">Actions prioritaires</h3>
+              <ol className="space-y-2">
+                {report.quickWins.map((action, index) => (
+                  <li
+                    key={`${index}-${action}`}
+                    className="flex items-start gap-3 rounded-xl bg-wash/60 p-3 text-sm leading-relaxed"
+                  >
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface text-caption font-semibold text-accent">
+                      {index + 1}
+                    </span>
+                    <span>{action}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
+
+          {report.findings.length > 0 ? (
+            <section>
+              <h3 className="mb-3 font-semibold">
+                Constats <span className="text-muted">({report.findings.length})</span>
+              </h3>
+              <ul className="space-y-3">
+                {report.findings.map((finding, index) => (
+                  <li
+                    key={`${finding.category}-${index}`}
+                    className="rounded-2xl border border-line p-4"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-caption font-medium ${FINDING_SEVERITY_CLASSES[finding.severity]}`}
+                      >
+                        {SEVERITY_LABELS[finding.severity]}
+                      </span>
+                      <span className="text-caption text-muted">{finding.category}</span>
+                    </div>
+                    <h4 className="mt-3 text-sm font-semibold">{finding.title}</h4>
+                    {finding.location ? (
+                      <p className="mt-1 text-caption text-subtle">{finding.location}</p>
+                    ) : null}
+                    {finding.problem ? (
+                      <p className="mt-2 text-sm leading-relaxed text-muted">{finding.problem}</p>
+                    ) : null}
+                    {finding.recommendation ? (
+                      <p className="mt-3 rounded-xl border-l-2 border-accent bg-wash/60 px-3 py-2 text-sm leading-relaxed">
+                        <span className="font-medium">Recommandation · </span>
+                        {finding.recommendation}
+                      </p>
+                    ) : null}
+                    {finding.observation || finding.why || finding.impact || finding.improvement ? (
+                      <details className="group mt-3 border-t border-line pt-2">
+                        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+                          Contexte et impact
+                          <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" />
+                        </summary>
+                        <div className="space-y-2 pb-1 text-sm leading-relaxed text-muted">
+                          {finding.observation ? (
+                            <p>
+                              <strong className="text-ink">Observation · </strong>
+                              {finding.observation}
+                            </p>
+                          ) : null}
+                          {finding.why ? (
+                            <p>
+                              <strong className="text-ink">Pourquoi · </strong>
+                              {finding.why}
+                            </p>
+                          ) : null}
+                          {finding.impact ? (
+                            <p>
+                              <strong className="text-ink">Impact · </strong>
+                              {finding.impact}
+                            </p>
+                          ) : null}
+                          {finding.improvement ? (
+                            <p>
+                              <strong className="text-ink">Piste proposée · </strong>
+                              {finding.improvement}
+                            </p>
+                          ) : null}
+                        </div>
+                      </details>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {report.strengths.length > 0 ? (
+            <section>
+              <h3 className="mb-3 font-semibold">Points forts</h3>
+              <ul className="space-y-2">
+                {report.strengths.map((strength, index) => (
+                  <li
+                    key={`${index}-${strength}`}
+                    className="flex items-start gap-2 text-sm leading-relaxed"
+                  >
+                    <CheckCircle2
+                      className="mt-0.5 size-4 shrink-0 text-praise"
+                      aria-hidden="true"
+                    />
+                    <span>{strength}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {item.site?.pages.length ? (
+            <details className="group rounded-2xl bg-wash/50 p-4">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                Pages analysées ({item.site.pages.length})
+                <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" />
+              </summary>
+              <ul className="mt-2 space-y-2">
+                {item.site.pages.map((page) => (
+                  <li key={page.url} className="text-sm">
+                    <p className="font-medium">{page.title || page.path}</p>
+                    <p className="break-all text-caption text-muted">{page.path || page.url}</p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </div>
       ) : null}
     </article>
+  );
+}
+
+function DetailMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 rounded-xl bg-wash/60 p-3">
+      <dt className="text-caption text-muted">{label}</dt>
+      <dd className="mt-1 truncate text-sm font-medium" title={value}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+function ScoreMetric({ label, score }: { label: string; score: number }) {
+  const boundedScore = Math.min(100, Math.max(0, Math.round(score)));
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between gap-3 text-caption">
+        <span className="truncate text-muted">{label}</span>
+        <span className="shrink-0 font-medium tabular-nums">{boundedScore}/100</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label={`${label} : ${boundedScore} sur 100`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={boundedScore}
+        className="h-1.5 overflow-hidden rounded-full bg-wash"
+      >
+        <div
+          className="h-full rounded-full bg-accent transition-[width]"
+          style={{ width: `${boundedScore}%` }}
+        />
+      </div>
+    </div>
   );
 }
