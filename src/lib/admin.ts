@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { isAdminConfigValid } from "@/lib/admin-config";
+import { deleteAuditsInDateRange, isValidAuditDate } from "@/lib/admin-audit-maintenance";
 import { getSql } from "@/lib/db";
 import type { AuditReport, SiteAudit } from "@/lib/audit-types";
 
@@ -17,13 +18,32 @@ const UpdateCredentialsSchema = z.object({
   username: z.string().trim().min(3).max(80),
   newPassword: z.string().min(1).max(256),
 });
-const DashboardSchema = z.object({
-  section: z.enum(["audits", "messages"]).default("audits"),
-  offset: z.number().int().min(0).max(100_000).default(0),
-  search: z.string().trim().max(120).default(""),
-  auditStatus: z.enum(["all", "pending", "succeeded", "failed"]).default("all"),
-  messageSource: z.enum(["all", "contact", "designer"]).default("all"),
-});
+const AuditDateFilterSchema = z
+  .string()
+  .refine((value) => value === "" || isValidAuditDate(value), "Date invalide.");
+const DashboardSchema = z
+  .object({
+    section: z.enum(["audits", "messages"]).default("audits"),
+    offset: z.number().int().min(0).max(100_000).default(0),
+    search: z.string().trim().max(120).default(""),
+    auditStatus: z.enum(["all", "pending", "succeeded", "failed"]).default("all"),
+    messageSource: z.enum(["all", "contact", "designer"]).default("all"),
+    auditFrom: AuditDateFilterSchema.default(""),
+    auditTo: AuditDateFilterSchema.default(""),
+  })
+  .refine(({ auditFrom, auditTo }) => !auditFrom || !auditTo || auditFrom <= auditTo, {
+    message: "La date de début doit précéder la date de fin.",
+    path: ["auditTo"],
+  });
+const DeleteAdminAuditsSchema = z
+  .object({
+    from: z.string().refine(isValidAuditDate, "Date de début invalide."),
+    to: z.string().refine(isValidAuditDate, "Date de fin invalide."),
+  })
+  .refine(({ from, to }) => from <= to, {
+    message: "La date de début doit précéder la date de fin.",
+    path: ["to"],
+  });
 
 export type AdminAuditItem = {
   id: string;
@@ -62,6 +82,7 @@ export type AdminDashboardData = {
   offset: number;
   pageSize: number;
   totalItems: number;
+  auditDeletionCount: number;
   items: AdminAuditItem[] | AdminMessageItem[];
 };
 
@@ -252,6 +273,18 @@ export const logoutAdmin = createServerFn({ method: "POST" }).handler(async () =
   return { authenticated: false };
 });
 
+export const deleteAdminAuditsInRange = createServerFn({ method: "POST" })
+  .validator((input: unknown) => DeleteAdminAuditsSchema.parse(input))
+  .handler(async ({ data }) => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const sql = await getSql();
+    const deletedCount = await deleteAuditsInDateRange(sql.query, data.from, data.to);
+    return { deletedCount };
+  });
+
 export const getAdminDashboard = createServerFn({ method: "GET" })
   .validator((input: unknown) => DashboardSchema.parse(input))
   .handler(async ({ data }): Promise<AdminDashboardData> => {
@@ -261,7 +294,6 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
     const { setResponseHeader } = await import("@tanstack/react-start/server");
     setResponseHeader("Cache-Control", "private, no-store");
     const sql = await getSql();
-    await sql`delete from audit_requests where created_at < current_timestamp - interval '90 days'`;
 
     const [counts] = await sql<{
       audits: number;
@@ -287,12 +319,26 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         select count(*)::int as total
         from audit_requests
         where (${data.auditStatus} = 'all' or status = ${data.auditStatus})
+          and (${data.auditFrom} = '' or created_at >= nullif(${data.auditFrom}, '')::date)
+          and (
+            ${data.auditTo} = ''
+            or created_at < nullif(${data.auditTo}, '')::date + interval '1 day'
+          )
           and (
             ${search} = ''
             or position(${search} in lower(coalesce(product_name, ''))) > 0
             or position(${search} in lower(coalesce(url, ''))) > 0
             or position(${search} in lower(coalesce(error_kind, ''))) > 0
             or position(${search} in lower(coalesce(id, ''))) > 0
+          )
+      `;
+      const [auditDeletionPreview] = await sql<{ total: number }>`
+        select count(*)::int as total
+        from audit_requests
+        where (${data.auditFrom} = '' or created_at >= nullif(${data.auditFrom}, '')::date)
+          and (
+            ${data.auditTo} = ''
+            or created_at < nullif(${data.auditTo}, '')::date + interval '1 day'
           )
       `;
       const items = await sql<{
@@ -313,6 +359,11 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
           error_kind, error_message, created_at::text
         from audit_requests
         where (${data.auditStatus} = 'all' or status = ${data.auditStatus})
+          and (${data.auditFrom} = '' or created_at >= nullif(${data.auditFrom}, '')::date)
+          and (
+            ${data.auditTo} = ''
+            or created_at < nullif(${data.auditTo}, '')::date + interval '1 day'
+          )
           and (
             ${search} = ''
             or position(${search} in lower(coalesce(product_name, ''))) > 0
@@ -335,6 +386,7 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         offset: data.offset,
         pageSize: PAGE_SIZE,
         totalItems: total?.total ?? 0,
+        auditDeletionCount: auditDeletionPreview?.total ?? 0,
         items: items.map((item) => ({
           id: item.id,
           url: item.url,
@@ -415,6 +467,7 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       offset: data.offset,
       pageSize: PAGE_SIZE,
       totalItems: total?.total ?? 0,
+      auditDeletionCount: 0,
       items: items.map((item) => ({
         id: item.id,
         source: item.source,

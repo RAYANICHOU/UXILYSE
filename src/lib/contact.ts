@@ -9,6 +9,7 @@ const ContactRequestSchema = z.object({
 });
 
 const CONTACT_EMAIL = "alexkouassi0@gmail.com";
+export const CONTACT_FORM_UNDER_MAINTENANCE = true;
 
 function escapeHtml(value: string) {
   return value
@@ -22,16 +23,12 @@ function escapeHtml(value: string) {
 export const createContactRequest = createServerFn({ method: "POST" })
   .validator((input: unknown) => ContactRequestSchema.parse(input))
   .handler(async ({ data }) => {
+    if (CONTACT_FORM_UNDER_MAINTENANCE) {
+      throw new Error("Le formulaire de contact est temporairement en maintenance.");
+    }
+
     const { assertSameSiteRequest } = await import("./auth/isolation.server");
     assertSameSiteRequest();
-
-    const apiKey = process.env.RESEND_API_KEY?.trim();
-    const from = process.env.CONTACT_FROM_EMAIL?.trim();
-    if (!apiKey || !from) {
-      throw new Error(
-        "Le formulaire n'est pas encore configuré. Réessayez plus tard ou contactez-nous directement.",
-      );
-    }
 
     const id = crypto.randomUUID();
     const sql = await getSql();
@@ -39,6 +36,13 @@ export const createContactRequest = createServerFn({ method: "POST" })
       insert into contact_requests (id, name, email, message)
       values (${id}, ${data.name}, ${data.email}, ${data.message})
     `;
+
+    const apiKey = process.env.RESEND_API_KEY?.trim();
+    const from = process.env.CONTACT_FROM_EMAIL?.trim();
+    if (!apiKey || !from) {
+      console.error("[contact] Email notification is not configured");
+      return { id, notificationSent: false };
+    }
 
     let response: Response;
     try {
@@ -60,18 +64,18 @@ export const createContactRequest = createServerFn({ method: "POST" })
       });
     } catch (error) {
       console.error("[contact] Email delivery failed", error);
-      throw new Error(
-        "Votre message a été enregistré, mais l'e-mail n'a pas pu être envoyé. Réessayez plus tard.",
-      );
+      return { id, notificationSent: false };
     }
 
     if (!response.ok) {
       console.error("[contact] Resend API rejected email", { status: response.status });
-      await response.body?.cancel();
-      throw new Error(
-        "Votre message a été enregistré, mais l'e-mail n'a pas pu être envoyé. Vérifiez la configuration du service d'e-mail.",
-      );
+      try {
+        await response.body?.cancel();
+      } catch (error) {
+        console.warn("[contact] Failed to close rejected email response", error);
+      }
+      return { id, notificationSent: false };
     }
 
-    return { id };
+    return { id, notificationSent: true };
   });

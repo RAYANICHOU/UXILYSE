@@ -712,7 +712,6 @@ export const runAudit = createServerFn({ method: "POST" })
     const id = crypto.randomUUID();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
-    await sql`delete from audit_requests where created_at < current_timestamp - interval '90 days'`;
     await sql`
       insert into audit_requests (id, url, image_count, status)
       values (

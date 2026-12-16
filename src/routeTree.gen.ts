@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as DesignersRouteImport } from './routes/designers'
+import { Route as ApiCronPruneAuditsRouteImport } from './routes/api/cron/prune-audits'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +29,44 @@ const DesignersRoute = DesignersRouteImport.update({
   path: '/designers',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronPruneAuditsRoute = ApiCronPruneAuditsRouteImport.update({
+  id: '/api/cron/prune-audits',
+  path: '/api/cron/prune-audits',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/designers': typeof DesignersRoute
+  '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/designers': typeof DesignersRoute
+  '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/designers': typeof DesignersRoute
+  '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/designers'
+  fullPaths: '/' | '/admin' | '/designers' | '/api/cron/prune-audits'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/designers'
-  id: '__root__' | '/' | '/admin' | '/designers'
+  to: '/' | '/admin' | '/designers' | '/api/cron/prune-audits'
+  id: '__root__' | '/' | '/admin' | '/designers' | '/api/cron/prune-audits'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   DesignersRoute: typeof DesignersRoute
+  ApiCronPruneAuditsRoute: typeof ApiCronPruneAuditsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,6 +92,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DesignersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/prune-audits': {
+      id: '/api/cron/prune-audits'
+      path: '/api/cron/prune-audits'
+      fullPath: '/api/cron/prune-audits'
+      preLoaderRoute: typeof ApiCronPruneAuditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -89,6 +106,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   DesignersRoute: DesignersRoute,
+  ApiCronPruneAuditsRoute: ApiCronPruneAuditsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -27,6 +28,7 @@ import {
   getAdminDashboard,
   getAdminSettings,
   getAdminStatus,
+  deleteAdminAuditsInRange,
   loginAdmin,
   logoutAdmin,
   updateAdminCredentials,
@@ -34,6 +36,7 @@ import {
   type AdminDashboardData,
   type AdminMessageItem,
 } from "@/lib/admin";
+import { AUDIT_RETENTION_DAYS } from "@/lib/admin-audit-maintenance";
 
 export const Route = createFileRoute("/admin")({ component: AdminPage });
 
@@ -46,12 +49,16 @@ type DashboardFilters = {
   search: string;
   auditStatus: AuditStatusFilter;
   messageSource: MessageSourceFilter;
+  auditFrom: string;
+  auditTo: string;
 };
 
 const EMPTY_FILTERS: DashboardFilters = {
   search: "",
   auditStatus: "all",
   messageSource: "all",
+  auditFrom: "",
+  auditTo: "",
 };
 
 const AUDIT_STATUS_OPTIONS = [
@@ -70,6 +77,10 @@ const MESSAGE_SOURCE_OPTIONS = [
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "medium",
   timeStyle: "short",
+});
+const auditDateFormatter = new Intl.DateTimeFormat("fr-FR", {
+  dateStyle: "medium",
+  timeZone: "UTC",
 });
 
 function formatDate(value: string) {
@@ -96,6 +107,8 @@ function AdminPage() {
   const [search, setSearch] = useState("");
   const [auditStatus, setAuditStatus] = useState<AuditStatusFilter>("all");
   const [messageSource, setMessageSource] = useState<MessageSourceFilter>("all");
+  const [auditFrom, setAuditFrom] = useState("");
+  const [auditTo, setAuditTo] = useState("");
   const [filters, setFilters] = useState<DashboardFilters>(EMPTY_FILTERS);
   const [offset, setOffset] = useState(0);
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
@@ -134,11 +147,20 @@ function AdminPage() {
     nextSearch = search,
     nextAuditStatus = auditStatus,
     nextMessageSource = messageSource,
+    nextAuditFrom = auditFrom,
+    nextAuditTo = auditTo,
   ) {
+    if (nextAuditFrom && nextAuditTo && nextAuditFrom > nextAuditTo) {
+      setError("La date de début doit précéder la date de fin.");
+      return;
+    }
+
     const nextFilters: DashboardFilters = {
       search: nextSearch.trim(),
       auditStatus: nextAuditStatus,
       messageSource: nextMessageSource,
+      auditFrom: nextAuditFrom,
+      auditTo: nextAuditTo,
     };
     setFilters(nextFilters);
     void loadDashboard(section === "settings" ? "audits" : section, 0, nextFilters);
@@ -208,6 +230,8 @@ function AdminPage() {
       setSearch("");
       setAuditStatus("all");
       setMessageSource("all");
+      setAuditFrom("");
+      setAuditTo("");
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : "Connexion impossible.");
     } finally {
@@ -264,11 +288,71 @@ function AdminPage() {
     }
   }
 
+  async function removeAuditsForPeriod() {
+    const { auditFrom: from, auditTo: to } = filters;
+    if (!from || !to || from !== auditFrom || to !== auditTo) {
+      setError("Appliquez d’abord la période choisie avant de supprimer des audits.");
+      return;
+    }
+
+    const count = dashboard?.auditDeletionCount ?? 0;
+    if (count === 0) return;
+
+    const countLabel = new Intl.NumberFormat("fr-FR").format(count);
+    const confirmed = window.confirm(
+      `Supprimer définitivement ${countLabel} audit${count === 1 ? "" : "s"} du ${auditDateFormatter.format(new Date(`${from}T00:00:00.000Z`))} au ${auditDateFormatter.format(new Date(`${to}T00:00:00.000Z`))} ?\n\nTous les audits de cette période seront supprimés, quels que soient leur statut et les filtres de recherche. Cette action est irréversible.`,
+    );
+    if (!confirmed) return;
+
+    setLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      const { deletedCount } = await deleteAdminAuditsInRange({ data: { from, to } });
+      setSelected(null);
+      setOffset(0);
+      setNotice(
+        `${deletedCount} audit${deletedCount === 1 ? "" : "s"} supprimé${deletedCount === 1 ? "" : "s"} de la période choisie.`,
+      );
+      try {
+        const data = await getAdminDashboard({
+          data: { section: "audits", offset: 0, ...filters },
+        });
+        setDashboard(data);
+      } catch (refreshError) {
+        setError(
+          `Suppression effectuée, mais impossible d’actualiser la liste : ${
+            refreshError instanceof Error ? refreshError.message : "erreur inconnue"
+          }`,
+        );
+      }
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "Impossible de supprimer les audits de cette période.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const visibleItems = dashboard?.section === section ? dashboard.items : [];
   const totalItems = dashboard?.section === section ? dashboard.totalItems : 0;
   const pageSize = dashboard?.pageSize ?? 50;
+  const auditDeletionCount = dashboard?.section === "audits" ? dashboard.auditDeletionCount : 0;
   const hasActiveFilters =
-    filters.search !== "" || filters.auditStatus !== "all" || filters.messageSource !== "all";
+    filters.search !== "" ||
+    (section === "audits" &&
+      (filters.auditStatus !== "all" || filters.auditFrom !== "" || filters.auditTo !== "")) ||
+    (section === "messages" && filters.messageSource !== "all");
+  const hasAppliedAuditPeriod =
+    section === "audits" &&
+    filters.auditFrom !== "" &&
+    filters.auditTo !== "" &&
+    filters.auditFrom === auditFrom &&
+    filters.auditTo === auditTo;
+  const canDeleteAudits = section === "audits" && hasAppliedAuditPeriod && auditDeletionCount > 0;
 
   return (
     <main className="min-h-dvh bg-bg px-4 pb-16 text-ink sm:px-8">
@@ -407,7 +491,7 @@ function AdminPage() {
           <>
             <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
               <StatCard
-                label="Audits · 90 jours"
+                label={`Audits · conservation ${AUDIT_RETENTION_DAYS} j`}
                 value={dashboard?.counts.audits}
                 icon={Activity}
               />
@@ -625,7 +709,7 @@ function AdminPage() {
                     </h2>
                     <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
                       {section === "audits"
-                        ? "Les captures sont traitées puis supprimées; seuls les résultats sont conservés 90 jours."
+                        ? `Les audits sont supprimés automatiquement après ${AUDIT_RETENTION_DAYS} jours. Choisissez une période pour filtrer ou supprimer des audits.`
                         : "Retrouvez les demandes de contact et les messages adressés aux designers."}
                     </p>
                   </div>
@@ -662,23 +746,47 @@ function AdminPage() {
                     />
                   </div>
                   {section === "audits" ? (
-                    <select
-                      aria-label="Filtrer les audits par statut"
-                      value={auditStatus}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value;
-                        if (!isAuditStatusFilter(value)) return;
-                        setAuditStatus(value);
-                        applyFilters(search, value, messageSource);
-                      }}
-                      className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    >
-                      {AUDIT_STATUS_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                    <>
+                      <select
+                        aria-label="Filtrer les audits par statut"
+                        value={auditStatus}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          if (!isAuditStatusFilter(value)) return;
+                          setAuditStatus(value);
+                          applyFilters(search, value, messageSource);
+                        }}
+                        className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        {AUDIT_STATUS_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                      <label className="flex min-w-0 flex-1 items-center gap-2 text-caption text-muted sm:min-w-48">
+                        <span className="shrink-0">Du</span>
+                        <Input
+                          type="date"
+                          aria-label="Date de début des audits"
+                          max={auditTo || undefined}
+                          value={auditFrom}
+                          onChange={(event) => setAuditFrom(event.target.value)}
+                          className="min-w-0 px-3"
+                        />
+                      </label>
+                      <label className="flex min-w-0 flex-1 items-center gap-2 text-caption text-muted sm:min-w-48">
+                        <span className="shrink-0">Au</span>
+                        <Input
+                          type="date"
+                          aria-label="Date de fin des audits"
+                          min={auditFrom || undefined}
+                          value={auditTo}
+                          onChange={(event) => setAuditTo(event.target.value)}
+                          className="min-w-0 px-3"
+                        />
+                      </label>
+                    </>
                   ) : (
                     <select
                       aria-label="Filtrer les messages par type"
@@ -702,7 +810,34 @@ function AdminPage() {
                     <SlidersHorizontal className="size-4" />
                     Filtrer
                   </Button>
-                  {hasActiveFilters || search.trim() !== "" ? (
+                  {hasAppliedAuditPeriod ? (
+                    <span className="text-caption text-muted">
+                      {new Intl.NumberFormat("fr-FR").format(auditDeletionCount)} audit
+                      {auditDeletionCount === 1 ? "" : "s"} dans la période
+                    </span>
+                  ) : null}
+                  {section === "audits" ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={loading || !canDeleteAudits}
+                      onClick={() => void removeAuditsForPeriod()}
+                      className="text-critical"
+                      aria-label={`Supprimer les audits de la période, ${auditDeletionCount} au total`}
+                    >
+                      <Trash2 className="size-4" />
+                      Supprimer la période
+                    </Button>
+                  ) : null}
+                  {section === "audits" && !hasAppliedAuditPeriod ? (
+                    <span className="text-caption text-muted">
+                      La suppression groupée nécessite deux dates appliquées.
+                    </span>
+                  ) : null}
+                  {hasActiveFilters ||
+                  search.trim() !== "" ||
+                  auditFrom !== "" ||
+                  auditTo !== "" ? (
                     <Button
                       type="button"
                       variant="ghost"
@@ -711,7 +846,9 @@ function AdminPage() {
                         setSearch("");
                         setAuditStatus("all");
                         setMessageSource("all");
-                        applyFilters("", "all", "all");
+                        setAuditFrom("");
+                        setAuditTo("");
+                        applyFilters("", "all", "all", "", "");
                       }}
                     >
                       Effacer
@@ -885,7 +1022,7 @@ function AdminList({
           </span>
           <p className="mt-4 text-sm font-medium">
             {hasFilters
-              ? "Aucun résultat pour cette recherche"
+              ? "Aucun résultat pour ces filtres"
               : section === "audits"
                 ? "Aucun audit enregistré"
                 : "Aucun message reçu"}

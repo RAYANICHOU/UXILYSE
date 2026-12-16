@@ -72,7 +72,7 @@ test("reads server keys from dotenv formats without accepting comments as key da
   );
   writeFileSync(
     join(root, ".env.local"),
-    'export OPENROUTER_API_KEY = "local-key" # local override\nCONTACT_FROM_EMAIL=contact@example.com\nADMIN_PASSWORD=local-admin-password\nADMIN_SESSION_SECRET=local-session-secret\nADMIN_USERNAME=admin-local\nGROK_PREVIEW_CLIENT_SECRET=local-preview-secret\nDATABASE_URL=postgres://not-allowed\n',
+    'export OPENROUTER_API_KEY = "local-key" # local override\nCONTACT_FROM_EMAIL=contact@example.com\nADMIN_PASSWORD=local-admin-password\nADMIN_SESSION_SECRET=local-session-secret\nADMIN_USERNAME=admin-local\nCRON_SECRET=local-cron-secret\nGROK_PREVIEW_CLIENT_SECRET=local-preview-secret\nDATABASE_URL=postgres://not-allowed\n',
   );
   assert.deepEqual(readServerEnv(root), {
     OPENROUTER_API_KEY: "local-key",
@@ -81,6 +81,7 @@ test("reads server keys from dotenv formats without accepting comments as key da
     ADMIN_PASSWORD: "local-admin-password",
     ADMIN_SESSION_SECRET: "local-session-secret",
     ADMIN_USERNAME: "admin-local",
+    CRON_SECRET: "local-cron-secret",
     GROK_PREVIEW_CLIENT_SECRET: "local-preview-secret",
   });
 });
