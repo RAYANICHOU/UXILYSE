@@ -20,7 +20,7 @@ test("keeps evidence only when its page quote or objective fact is present", () 
       {
         source: "objective_fact",
         reference: page.url,
-        excerpt: 'Liens sans nom accessible détecté: 1 (lien sans nom vers "/sans-nom")',
+        excerpt: 'Liens sans intitulé clair repérés: 1 (lien sans intitulé clair vers "/sans-nom")',
       },
       {
         source: "page_text",
@@ -80,5 +80,5 @@ test("adds limits that cannot be observed from the supplied data", () => {
 
   assert.ok(screenshotOnly.some((item) => item.includes("captures seules")));
   assert.ok(pageAudit.some((item) => item.includes("parcours complets")));
-  assert.ok(screenshotOnly.some((item) => item.includes("lecteur d’écran")));
+  assert.ok(screenshotOnly.some((item) => item.includes("aides à la lecture")));
 });

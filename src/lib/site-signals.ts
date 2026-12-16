@@ -57,16 +57,20 @@ function plainText(value: string): string {
     .trim();
 }
 
-function describeElement(tag: string, attributes: string): string {
-  const id = attributeValue(attributes, "id");
+function describeElement(tag: string, attributes: string, index: number): string {
   const type = attributeValue(attributes, "type");
-  const name = attributeValue(attributes, "name");
-  return [
-    tag,
-    type ? `[type="${type}"]` : "",
-    id ? `#${id}` : "",
-    name ? `[name="${name}"]` : "",
-  ].join("");
+  const placeholder = attributeValue(attributes, "placeholder");
+  if (placeholder) return `champ « ${placeholder} »`;
+  if (tag === "textarea") return `zone de texte ${index + 1}`;
+  if (tag === "select") return `menu de sélection ${index + 1}`;
+  const typeNames: Record<string, string> = {
+    email: "champ d’adresse e-mail",
+    password: "champ de mot de passe",
+    search: "champ de recherche",
+    tel: "champ de téléphone",
+    url: "champ d’adresse web",
+  };
+  return `${typeNames[type] ?? "champ de formulaire"} ${index + 1}`;
 }
 
 function extractObjectiveFacts(
@@ -79,10 +83,10 @@ function extractObjectiveFacts(
 ): string[] {
   const imageAlt = images.map((match) => attributeValue(match[0], "alt"));
   const missingAlt = images.flatMap((match, index) =>
-    readAttribute(match[0], "alt") !== null ? [] : [`img #${index + 1}`],
+    readAttribute(match[0], "alt") !== null ? [] : [`image ${index + 1}`],
   );
   const emptyAlt = images.flatMap((match, index) =>
-    readAttribute(match[0], "alt") === "" ? [`img #${index + 1}`] : [],
+    readAttribute(match[0], "alt") === "" ? [`image ${index + 1}`] : [],
   );
   const allIds = new Set(
     [...html.matchAll(/<[a-z][^>]*>/gi)]
@@ -104,7 +108,7 @@ function extractObjectiveFacts(
         [...content.matchAll(/<img\b[^>]*>/gi)].some((image) => attributeValue(image[0], "alt")),
       );
     const path = href.split(/[?#]/, 1)[0] || "/";
-    return href && !hasName ? [`lien sans nom vers "${path}"`] : [];
+    return href && !hasName ? [`lien sans intitulé clair vers "${path}"`] : [];
   });
 
   const explicitLabelIds = new Set(
@@ -119,7 +123,7 @@ function extractObjectiveFacts(
     const type = attributeValue(match[0], "type").toLowerCase();
     return !["hidden", "submit", "button", "reset", "image"].includes(type);
   });
-  const unlabeledControls = controls.flatMap((control) => {
+  const unlabeledControls = controls.flatMap((control, index) => {
     const tag = (control[1] ?? "").toLowerCase();
     const attributes = control[0] ?? "";
     const id = attributeValue(attributes, "id");
@@ -129,20 +133,20 @@ function extractObjectiveFacts(
       (labelledBy.length > 0 && labelledBy.every((labelId) => allIds.has(labelId))) ||
       (id && explicitLabelIds.has(id)) ||
       labelsContainingControls.some((label) => label.includes(control[0] ?? ""));
-    return hasAccessibleLabel ? [] : [describeElement(tag, attributes)];
+    return hasAccessibleLabel ? [] : [describeElement(tag, attributes, index)];
   });
 
   const examples = (values: string[]) =>
     values.length ? values.slice(0, MAX_OBJECTIVE_EXAMPLES).join(", ") : "aucun";
   return [
-    `Titre du document: ${documentTitle || "absent"}`,
-    `Description de page: ${description || "absente"}`,
-    `Configuration d’affichage mobile: ${viewport || "absente"}`,
-    `Titres principaux (h1) détectés: ${h1Count}`,
-    `Images: ${images.length}; texte alternatif absent: ${missingAlt.length} (${examples(missingAlt)}); texte alternatif vide: ${emptyAlt.length} (${examples(emptyAlt)})`,
-    `Liens sans nom accessible détecté: ${emptyLinks.length} (${examples(emptyLinks)})`,
-    `Champs de formulaire: ${controls.length}; sans libellé détecté: ${unlabeledControls.length} (${examples(unlabeledControls)})`,
-    `Textes alternatifs renseignés: ${imageAlt.filter(Boolean).length}`,
+    `Titre affiché par la page: ${documentTitle || "absent"}`,
+    `Présentation courte de la page: ${description || "absente"}`,
+    `Indication d’affichage adaptée aux mobiles détectée: ${viewport ? "oui" : "non"}`,
+    `Titres principaux repérés: ${h1Count}`,
+    `Images: ${images.length}; description textuelle manquante: ${missingAlt.length} (${examples(missingAlt)}); description volontairement vide: ${emptyAlt.length} (${examples(emptyAlt)})`,
+    `Liens sans intitulé clair repérés: ${emptyLinks.length} (${examples(emptyLinks)})`,
+    `Champs de formulaire: ${controls.length}; sans intitulé clair repéré: ${unlabeledControls.length} (${examples(unlabeledControls)})`,
+    `Images avec description textuelle: ${imageAlt.filter(Boolean).length}`,
   ];
 }
 
@@ -194,7 +198,7 @@ export function formatSignals(signals: PageSignals) {
     signals.lang ? `Langue: ${signals.lang}` : null,
     `Titre: ${signals.title || "(absent)"}`,
     signals.description ? `Description: ${signals.description}` : null,
-    `Faits HTML calculés côté serveur (observations objectives, pas des conclusions UX):\n${signals.objectiveFacts.map((fact) => `- ${fact}`).join("\n")}`,
+    `Repères factuels calculés automatiquement (à reformuler en langage utilisateur, sans mentionner la méthode technique):\n${signals.objectiveFacts.map((fact) => `- ${fact}`).join("\n")}`,
     signals.headings.length ? `Titres visibles : ${signals.headings.join(" · ")}` : null,
     `Images : ${signals.imageCount}`,
     signals.actions.length

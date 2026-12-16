@@ -91,8 +91,8 @@ export function collectNonVerified(generated: unknown, hasPageData: boolean): st
   const required = [
     hasPageData
       ? "Les interactions réelles, les parcours complets et les états après action n’ont pas été exécutés."
-      : "Les titres, métadonnées, descriptions textuelles d’images, liens nommés et libellés de champs ne sont pas vérifiables à partir des captures seules.",
-    "La navigation au clavier et avec un lecteur d’écran n’a pas été testée.",
+      : "Les textes complets, descriptions d’images, intitulés de liens et de champs ne sont pas vérifiables à partir des captures seules.",
+    "L’utilisation au clavier et avec des aides à la lecture n’a pas été testée.",
   ];
   return [...new Set([...required, ...items])].slice(0, 12);
 }

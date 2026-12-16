@@ -87,10 +87,10 @@ export function Landing() {
         ? `data:${result.screenshot.mime};base64,${result.screenshot.base64}`
         : (selectedImages[0]?.previewUrl ?? null);
       finishAudit(record, shot);
-    } catch (error) {
+    } catch {
       if (!isCurrentRequest(requestId)) return;
       failAudit();
-      toast.error(error instanceof Error ? error.message : "L'analyse a échoué. Réessayez.");
+      toast.error("L’analyse n’a pas pu aboutir. Réessayez dans quelques instants.");
     } finally {
       console.info("[lumen] audit request round-trip timing", {
         durationMs: Math.round(performance.now() - started),
@@ -266,8 +266,6 @@ export function Landing() {
             ))}
           </div>
         </section>
-
-       
       </main>
 
       <footer className="border-t border-line/60 px-5 py-4 sm:py-5">

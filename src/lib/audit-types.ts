@@ -18,6 +18,7 @@ export type ScoreKey = (typeof SCORE_KEYS)[number];
 
 export type FindingSeverity = "critical" | "major" | "minor" | "praise";
 export type FindingConfidence = "high" | "medium" | "low";
+export type FindingEffort = "low" | "medium" | "high";
 
 export type FindingEvidence = {
   source: "page_text" | "objective_fact" | "screenshot";
@@ -44,6 +45,7 @@ export type AuditScores = Record<ScoreKey, number>;
 export type AuditFinding = {
   severity: FindingSeverity;
   confidence: FindingConfidence;
+  effort: FindingEffort;
   evidence: FindingEvidence[];
   category: FindingCategory | string;
   title: string;

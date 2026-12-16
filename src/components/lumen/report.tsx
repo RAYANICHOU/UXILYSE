@@ -12,6 +12,7 @@ import {
   type AuditReport,
   type FindingSeverity,
 } from "@/lib/audit-types";
+import { groupFindingsByTheme, prioritizeFindings } from "@/lib/audit-report-quality";
 import { useAuditStore } from "@/lib/audit-store";
 import { cn } from "@/lib/utils";
 
@@ -22,31 +23,32 @@ const SEVERITY_CLASS: Record<FindingSeverity, string> = {
   praise: "bg-praise/10 text-praise",
 };
 
-const SEVERITY_ORDER: Record<FindingSeverity, number> = {
-  critical: 0,
-  major: 1,
-  minor: 2,
-  praise: 3,
-};
-
 const CONFIDENCE_LABELS = {
   high: "Confiance élevée",
   medium: "Confiance moyenne",
   low: "Confiance faible",
 } as const;
 
+const EFFORT_LABELS = {
+  low: "Effort faible",
+  medium: "Effort moyen",
+  high: "Effort élevé",
+} as const;
+
 const EVIDENCE_SOURCE_LABELS = {
-  page_text: "Extrait de page",
-  objective_fact: "Fait mesuré",
-  screenshot: "Capture",
+  page_text: "Extrait de la page",
+  objective_fact: "Indice observé",
+  screenshot: "Capture de l’interface",
 } as const;
 
 function normalizeDisplayedCategory(category: string) {
   const normalized = category.trim().toLowerCase();
-  if (normalized === "ux/ui" || normalized === "ux") return "UX / Usability";
-  if (normalized === "ui/ux" || normalized === "ui") return "UI / Visual Design";
-  if (normalized === "expérience utilisateur") return "UX / Usability";
-  if (normalized === "interface utilisateur") return "UI / Visual Design";
+  if (normalized === "ux/ui" || normalized === "ux" || normalized === "expérience utilisateur") {
+    return "Expérience utilisateur";
+  }
+  if (normalized === "ui/ux" || normalized === "ui" || normalized === "interface utilisateur") {
+    return "Design visuel";
+  }
   return category;
 }
 
@@ -74,6 +76,9 @@ function clipboardCell(value: string) {
 }
 
 function toClipboardContent(url: string | undefined, report: AuditReport) {
+  const findings = groupFindingsByTheme(report.findings).flatMap((group) =>
+    group.findings.map(({ finding }) => finding),
+  );
   const sections: { title: string; headers: string[]; rows: string[][] }[] = [
     {
       title: "Scores",
@@ -85,6 +90,7 @@ function toClipboardContent(url: string | undefined, report: AuditReport) {
       headers: [
         "Sévérité",
         "Confiance",
+        "Effort",
         "Catégorie",
         "Constat",
         "Emplacement",
@@ -97,9 +103,10 @@ function toClipboardContent(url: string | undefined, report: AuditReport) {
         "Amélioration proposée",
       ],
       rows: [
-        ...report.findings.map((item) => [
+        ...findings.map((item) => [
           SEVERITY_LABELS[item.severity],
           item.confidence ? CONFIDENCE_LABELS[item.confidence] : "",
+          item.effort ? EFFORT_LABELS[item.effort] : "",
           normalizeDisplayedCategory(item.category),
           item.title,
           item.location ?? "",
@@ -119,7 +126,7 @@ function toClipboardContent(url: string | undefined, report: AuditReport) {
       ],
     },
     {
-      title: "Actions rapides",
+      title: "Plan d’action priorisé",
       headers: ["#", "Action"],
       rows: report.quickWins.map((item, index) => [String(index + 1), item]),
     },
@@ -198,6 +205,11 @@ const FindingCard = memo(function FindingCard({
                 {CONFIDENCE_LABELS[finding.confidence]}
               </span>
             ) : null}
+            {finding.effort ? (
+              <span className="rounded-full bg-wash px-2.5 py-1 text-xs font-medium text-muted">
+                {EFFORT_LABELS[finding.effort]}
+              </span>
+            ) : null}
             <span className="text-caption text-subtle">{finding.category}</span>
           </div>
           <h3 className="mt-3 text-title font-medium tracking-tight text-ink">{finding.title}</h3>
@@ -211,6 +223,12 @@ const FindingCard = memo(function FindingCard({
 
           {finding.problem ? (
             <p className="mt-3 text-sm leading-relaxed text-muted">{finding.problem}</p>
+          ) : null}
+          {finding.impact ? (
+            <p className="mt-2 text-sm leading-relaxed text-muted">
+              <span className="font-medium text-ink">Impact utilisateur · </span>
+              {finding.impact}
+            </p>
           ) : null}
 
           {(finding.evidence ?? []).length > 0 ? (
@@ -259,12 +277,6 @@ const FindingCard = memo(function FindingCard({
                   {finding.why}
                 </p>
               ) : null}
-              {finding.impact ? (
-                <p className="text-sm leading-relaxed text-muted">
-                  <span className="font-medium text-ink">Impact · </span>
-                  {finding.impact}
-                </p>
-              ) : null}
               {finding.improvement && finding.improvement !== finding.recommendation ? (
                 <p className="text-sm leading-relaxed text-muted">
                   <span className="font-medium text-ink">Amélioration proposée · </span>
@@ -292,16 +304,16 @@ export function Report() {
   if (!current) return null;
   const { report, url, createdAt, site } = current;
   const hasSite = !!(site && site.pages.length > 1);
-  const ordered = report.findings
-    .filter((finding) => finding.severity !== "praise")
-    .map((finding) => ({
-      ...finding,
-      category: normalizeDisplayedCategory(finding.category),
-    }))
-    .slice(0, 5)
-    .sort((a, b) => {
-      return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
-    });
+  const ordered = prioritizeFindings(
+    report.findings
+      .filter((finding) => finding.severity !== "praise")
+      .map((finding) => ({
+        ...finding,
+        category: normalizeDisplayedCategory(finding.category),
+      }))
+      .slice(0, 5),
+  );
+  const findingGroups = groupFindingsByTheme(ordered);
   const { date, host } = formatReport(url, createdAt);
   const desktopPreview = screenshotUrl;
   const copiedReport = { ...report, findings: ordered };
@@ -409,79 +421,94 @@ export function Report() {
             <h2>Constats et recommandations</h2>
           </div>
           {ordered.length > 0 ? (
-            <ol>
-              {ordered.map((finding, index) => (
-                <li key={`${finding.category}-${finding.title}-${index}`} className="pdf-finding">
-                  <div className="pdf-finding-heading">
-                    <span className="pdf-finding-number">{String(index + 1).padStart(2, "0")}</span>
-                    <div>
-                      <p className="pdf-finding-meta">
-                        <span className={`pdf-severity pdf-severity-${finding.severity}`}>
-                          {SEVERITY_LABELS[finding.severity]}
-                        </span>
-                        {finding.confidence ? (
-                          <span>{CONFIDENCE_LABELS[finding.confidence]}</span>
-                        ) : null}
-                        <span>{finding.category}</span>
-                      </p>
-                      <h3>{finding.title}</h3>
-                      {finding.location ? <p className="pdf-location">{finding.location}</p> : null}
-                    </div>
-                  </div>
-                  <div className="pdf-finding-content">
-                    <div className="pdf-finding-analysis">
-                      {finding.problem ? (
-                        <p>
-                          <strong>Problème</strong>
-                          {finding.problem}
-                        </p>
-                      ) : null}
-                      {finding.observation ? (
-                        <p>
-                          <strong>Observation</strong>
-                          {finding.observation}
-                        </p>
-                      ) : null}
-                      {finding.why ? (
-                        <p>
-                          <strong>Pourquoi c’est important</strong>
-                          {finding.why}
-                        </p>
-                      ) : null}
-                      {finding.impact ? (
-                        <p>
-                          <strong>Impact</strong>
-                          {finding.impact}
-                        </p>
-                      ) : null}
-                      {(finding.evidence ?? []).map((evidence, evidenceIndex) => (
-                        <p key={`${evidence.reference}-${evidenceIndex}`}>
-                          <strong>
-                            Preuve · {EVIDENCE_SOURCE_LABELS[evidence.source]} ·{" "}
-                            {evidence.reference}
-                          </strong>
-                          {evidence.excerpt}
-                        </p>
-                      ))}
-                    </div>
-                    <div className="pdf-recommendation">
-                      {finding.recommendation ? (
-                        <p>
-                          <strong>Recommandation</strong>
-                          {finding.recommendation}
-                        </p>
-                      ) : null}
-                      {finding.improvement && finding.improvement !== finding.recommendation ? (
-                        <p>
-                          <strong>Amélioration proposée</strong>
-                          {finding.improvement}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                </li>
+            <div className="space-y-5">
+              {findingGroups.map((group) => (
+                <div key={group.category} className="pdf-finding-theme">
+                  <h3 className="pdf-eyebrow">{group.category}</h3>
+                  <ol>
+                    {group.findings.map(({ finding, index }) => (
+                      <li
+                        key={`${finding.category}-${finding.title}-${index}`}
+                        className="pdf-finding"
+                      >
+                        <div className="pdf-finding-heading">
+                          <span className="pdf-finding-number">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
+                          <div>
+                            <p className="pdf-finding-meta">
+                              <span className={`pdf-severity pdf-severity-${finding.severity}`}>
+                                {SEVERITY_LABELS[finding.severity]}
+                              </span>
+                              {finding.confidence ? (
+                                <span>{CONFIDENCE_LABELS[finding.confidence]}</span>
+                              ) : null}
+                              {finding.effort ? <span>{EFFORT_LABELS[finding.effort]}</span> : null}
+                            </p>
+                            <h4>{finding.title}</h4>
+                            {finding.location ? (
+                              <p className="pdf-location">{finding.location}</p>
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="pdf-finding-content">
+                          <div className="pdf-finding-analysis">
+                            {finding.problem ? (
+                              <p>
+                                <strong>Problème</strong>
+                                {finding.problem}
+                              </p>
+                            ) : null}
+                            {finding.observation ? (
+                              <p>
+                                <strong>Observation</strong>
+                                {finding.observation}
+                              </p>
+                            ) : null}
+                            {finding.why ? (
+                              <p>
+                                <strong>Pourquoi c’est important</strong>
+                                {finding.why}
+                              </p>
+                            ) : null}
+                            {finding.impact ? (
+                              <p>
+                                <strong>Impact utilisateur</strong>
+                                {finding.impact}
+                              </p>
+                            ) : null}
+                            {(finding.evidence ?? []).map((evidence, evidenceIndex) => (
+                              <p key={`${evidence.reference}-${evidenceIndex}`}>
+                                <strong>
+                                  Preuve · {EVIDENCE_SOURCE_LABELS[evidence.source]} ·{" "}
+                                  {evidence.reference}
+                                </strong>
+                                {evidence.excerpt}
+                              </p>
+                            ))}
+                          </div>
+                          <div className="pdf-recommendation">
+                            {finding.recommendation ? (
+                              <p>
+                                <strong>Recommandation</strong>
+                                {finding.recommendation}
+                              </p>
+                            ) : null}
+                            {finding.improvement &&
+                            finding.improvement !== finding.recommendation ? (
+                              <p>
+                                <strong>Amélioration proposée</strong>
+                                {finding.improvement}
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
               ))}
-            </ol>
+            </div>
           ) : (
             <p>Aucun constat UX/UI fiable n’a été généré pour cette analyse.</p>
           )}
@@ -505,7 +532,8 @@ export function Report() {
           <section className="pdf-actions">
             <div className="pdf-section-heading">
               <p className="pdf-eyebrow">Priorités</p>
-              <h2>Prochaines étapes</h2>
+              <h2>Plan d’action priorisé</h2>
+              <p>Classées selon l’impact et l’effort estimés.</p>
             </div>
             <ol>
               {report.quickWins.map((item, index) => (
@@ -592,8 +620,11 @@ export function Report() {
                 id="quick-wins-heading"
                 className="mt-1 text-xl font-medium tracking-tight text-ink"
               >
-                Vos prochaines étapes
+                Plan d’action priorisé
               </h2>
+              <p className="mt-1 text-sm text-muted">
+                Classées selon l’impact et l’effort estimés.
+              </p>
             </div>
             <span className="pb-0.5 text-caption text-subtle">
               {report.quickWins.length} actions
@@ -674,15 +705,24 @@ export function Report() {
           </div>
           <span className="pb-0.5 text-caption text-subtle">{ordered.length} constats</span>
         </div>
-        <ol className="mt-4 space-y-3">
-          {ordered.map((finding, index) => (
-            <FindingCard
-              key={`${finding.category}-${finding.title}-${index}`}
-              finding={finding}
-              index={index}
-            />
+        <div className="mt-4 space-y-5">
+          {findingGroups.map((group) => (
+            <div key={group.category} className="space-y-2">
+              <h3 className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
+                {group.category}
+              </h3>
+              <ol className="space-y-3">
+                {group.findings.map(({ finding, index }) => (
+                  <FindingCard
+                    key={`${finding.category}-${finding.title}-${index}`}
+                    finding={finding}
+                    index={index}
+                  />
+                ))}
+              </ol>
+            </div>
           ))}
-        </ol>
+        </div>
         {ordered.length === 0 ? (
           <p className="mt-4 rounded-lg bg-surface px-5 py-4 text-sm leading-relaxed text-muted shadow-border">
             Aucun constat UX/UI fiable n&apos;a été généré pour cette analyse. Relancez-la avec le

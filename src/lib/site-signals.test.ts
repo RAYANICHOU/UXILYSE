@@ -111,14 +111,23 @@ describe("selectAuditPageUrls", () => {
     assert.equal(signals.documentTitle, "Offre Exemple");
     assert.equal(signals.description, "Découvrez notre offre");
     assert.equal(signals.viewport, "width=device-width, initial-scale=1");
-    assert.ok(signals.objectiveFacts.includes("Titres principaux (h1) détectés: 1"));
-    assert.ok(signals.objectiveFacts.some((fact) => fact.includes('lien sans nom vers "/plans"')));
+    assert.ok(signals.objectiveFacts.includes("Titres principaux repérés: 1"));
     assert.ok(
       signals.objectiveFacts.some((fact) =>
-        fact.includes('sans libellé détecté: 1 (textarea[name="message"])'),
+        fact.includes('lien sans intitulé clair vers "/plans"'),
       ),
     );
-    assert.ok(signals.objectiveFacts.some((fact) => fact.includes("texte alternatif absent: 2")));
-    assert.ok(signals.objectiveFacts.some((fact) => fact.includes("texte alternatif vide: 1")));
+    assert.ok(
+      signals.objectiveFacts.some((fact) =>
+        fact.includes("sans intitulé clair repéré: 1 (zone de texte 2)"),
+      ),
+    );
+    assert.ok(
+      signals.objectiveFacts.some((fact) => fact.includes("description textuelle manquante: 2")),
+    );
+    assert.ok(
+      signals.objectiveFacts.some((fact) => fact.includes("description volontairement vide: 1")),
+    );
+    assert.doesNotMatch(signals.objectiveFacts.join(" "), /\b(?:html|meta|viewport|h1|alt|dom)\b/i);
   });
 });

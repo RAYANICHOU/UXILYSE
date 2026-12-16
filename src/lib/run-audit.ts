@@ -14,7 +14,11 @@ import {
   validateFindingEvidence,
   type AuditEvidenceSources,
 } from "@/lib/audit-evidence";
-import { orderFindingsBySeverity, reconcileVerdict } from "@/lib/audit-report-quality";
+import {
+  mergeDuplicateFindings,
+  prioritizeFindings,
+  reconcileVerdict,
+} from "@/lib/audit-report-quality";
 import {
   extractSignals,
   formatSignals,
@@ -33,6 +37,8 @@ import { fetch as undiciFetch, type Response as UndiciResponse } from "undici";
 const MAX_AUDIT_PAGES = 50;
 const MAX_CONCURRENT_PAGE_FETCHES = 6;
 const MAX_SCREENSHOT_BYTES = 2_500_000;
+const USER_AUDIT_UNAVAILABLE_MESSAGE =
+  "L’analyse est temporairement indisponible. Réessayez dans quelques instants.";
 
 const AUDIT_JSON_SCHEMA = {
   name: "ux_ui_audit",
@@ -82,6 +88,10 @@ const AUDIT_JSON_SCHEMA = {
               type: "string",
               enum: ["critical", "major", "minor"],
             },
+            effort: {
+              type: "string",
+              enum: ["low", "medium", "high"],
+            },
             confidence: {
               type: "string",
               enum: ["high", "medium", "low"],
@@ -128,6 +138,7 @@ const AUDIT_JSON_SCHEMA = {
           },
           required: [
             "severity",
+            "effort",
             "confidence",
             "evidence",
             "category",
@@ -143,7 +154,6 @@ const AUDIT_JSON_SCHEMA = {
         },
       },
       nonVerified: { type: "array", items: { type: "string" } },
-      quickWins: { type: "array", minItems: 3, maxItems: 3, items: { type: "string" } },
     },
     required: [
       "productName",
@@ -154,7 +164,6 @@ const AUDIT_JSON_SCHEMA = {
       "strengths",
       "findings",
       "nonVerified",
-      "quickWins",
     ],
   },
 } as const;
@@ -452,16 +461,19 @@ Règles absolues :
 - Ne produis jamais un finding sans preuve vérifiable. Si un élément ne peut pas être observé à partir du texte, des faits calculés ou des captures fournis, ne l'affirme pas et ajoute-le à "nonVerified".
 - Ajoute une "confidence" par finding : "high" pour une preuve directe et non ambiguë, "medium" pour une preuve visible nécessitant une interprétation, "low" pour une indication indirecte mais réellement étayée.
 - Cite des preuves concrètes (emplacement à l'écran, texte exact, fait calculé ou détail de capture).
-- Les "Faits HTML calculés côté serveur" sont des mesures objectives, pas des conclusions. Ne les transforme pas en problèmes UX sans interprétation et preuve correspondante.
+- Les "Repères factuels calculés automatiquement" sont des mesures objectives, pas des conclusions. Ne les transforme pas en problèmes UX sans interprétation et preuve correspondante, et ne mentionne jamais la méthode technique à l'utilisateur.
 - Chaque finding remplit un champ "location" : la zone précise dans l'interface (hero, header, navigation, grille tarifaire, footer, formulaire, liste, popup…) ET l'élément exact (bouton « X », champ « Y », lien « Z », image, carte, tableau…). Interdit les localisations vagues (« une partie de la page », « quelque part ») : le constat doit être retrouvable à la lecture de l'écran.
-- Chaque finding = problème vécu par l'utilisateur + observation visible + pourquoi c'est gênant + impact usage/business + recommandation design concrète + amélioration proposée en langage produit. Chaque champ tient en une phrase courte, sans répéter la même information (20 mots maximum par champ).
+- Chaque finding = problème vécu par l'utilisateur + observation visible + pourquoi c'est gênant + impact utilisateur + recommandation design concrète + effort estimé. Chaque champ tient en une phrase courte, sans répéter la même information (20 mots maximum par champ).
+- "effort" utilise uniquement "low" (changement simple de texte ou de style), "medium" (ajustement d'un composant ou d'une mise en page), ou "high" (parcours, interaction ou plusieurs écrans à revoir).
+- "recommendation" décrit une seule action concrète à réaliser, au mode impératif si possible. Évite les listes d'actions, les conseils vagues et les formulations génériques.
+- Fusionne dans un seul finding les observations qui décrivent le même problème, même si elles apparaissent sur plusieurs pages ; rassemble les preuves et les emplacements.
 - Chaque finding utilise une category parmi : "Proposition de valeur", "Hiérarchie visuelle", "Charge cognitive", "Guidage utilisateur", "Preuve sociale", "Accessibilité visuelle", "Engagement émotionnel", "Densité et richesse du contenu". Couvre autant de dimensions que pertinent, sans forcer.
 - Gravité : "critical" uniquement si une tâche principale est bloquée pour la majorité des visiteurs ; "major" si le problème ralentit ou fait abandonner une partie des visiteurs ; "minor" pour un inconfort sans blocage. N'utilise jamais "critical" pour une gêne de confort.
 - Commence le verdict par le constat le plus grave et sa sévérité ; si plusieurs constats partagent cette sévérité, cite d'abord le plus déterminant.
 - Pas de conseils génériques (« améliorer l'accessibilité ») : chaque constat a un effet et une action design.
 - Sois juste : un produit soigné peut scorer haut ; un produit cassé doit être nommé comme tel.
 - Calibration du score global : 90+ exceptionnel, 75–89 professionnel solide, 60–74 utilisable avec lacunes, 40–59 problématique, <40 cassé.
-- Jusqu'à 5 findings, uniquement des problèmes à traiter (severity "critical", "major" ou "minor"), chacun rattaché à une dimension pertinente. N'invente pas de problème pour atteindre 5 : s'il y en a moins, retourne uniquement ceux qui sont réellement observés. Les points forts vont dans "strengths", jamais dans "findings". Exactement 3 quick wins actionnables, formulés comme actions design et limités à 12 mots chacun.
+- Jusqu'à 5 findings, uniquement des problèmes à traiter (severity "critical", "major" ou "minor"), chacun rattaché à une dimension pertinente. N'invente pas de problème pour atteindre 5 : s'il y en a moins, retourne uniquement ceux qui sont réellement observés. Les points forts vont dans "strengths", jamais dans "findings". Le plan d'action est construit par le serveur à partir des recommandations, ordonnées par impact divisé par effort.
 - category : EXACTEMENT l'un de ces 8 libellés français : "Proposition de valeur", "Hiérarchie visuelle", "Charge cognitive", "Guidage utilisateur", "Preuve sociale", "Accessibilité visuelle", "Engagement émotionnel", "Densité et richesse du contenu".
 - verdict : une phrase, ton de note interne, pas marketing.
 - summary : 2 phrases maximum, centrées sur le ressenti utilisateur. strengths : 3 éléments maximum, 12 mots chacun.
@@ -490,14 +502,21 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
           const confidence = ["high", "medium", "low"].includes(String(row.confidence))
             ? (row.confidence as AuditFinding["confidence"])
             : null;
+          const effort = ["low", "medium", "high"].includes(String(row.effort))
+            ? (row.effort as AuditFinding["effort"])
+            : null;
           const evidence = validateFindingEvidence(row.evidence, evidenceSources);
-          if (!confidence || evidence.length === 0) return [];
+          if (!confidence || !effort || evidence.length === 0) return [];
           // Rétro-compat : ancien champ `detail` -> `problem` si les champs riches manquent.
           const legacyDetail = str(row.detail, 800);
           const problem = str(row.problem, 500) || legacyDetail.slice(0, 500);
+          const impact = str(row.impact, 500);
+          const recommendation = str(row.recommendation, 500);
+          if (!problem.trim() || !impact.trim() || !recommendation.trim()) return [];
           return [
             {
               confidence,
+              effort,
               evidence,
               severity,
               category: str(row.category ?? "Interface", 40) || "Interface",
@@ -506,26 +525,31 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
               problem,
               observation: str(row.observation, 800),
               why: str(row.why, 500),
-              impact: str(row.impact, 500),
-              recommendation: str(row.recommendation, 500),
-              improvement: str(row.improvement, 500) || str(row.recommendation, 500),
+              impact,
+              recommendation,
+              improvement: str(row.improvement, 500) || recommendation,
             },
           ];
         })
         .filter((finding) => finding.severity !== "praise")
     : [];
-  const orderedFindings = orderFindingsBySeverity(findings);
+  const mergedFindings = mergeDuplicateFindings(findings);
+  const orderedFindings = prioritizeFindings(mergedFindings);
+  const quickWins = orderedFindings
+    .slice(0, 3)
+    .map((finding) => finding.recommendation)
+    .filter(Boolean);
 
   return {
     productName: String(data.productName ?? "Interface").slice(0, 80),
     score: clamp(Number(data.score ?? 0)),
-    verdict: reconcileVerdict(String(data.verdict ?? "").slice(0, 240), orderedFindings),
+    verdict: reconcileVerdict(String(data.verdict ?? "").slice(0, 240), mergedFindings),
     summary: String(data.summary ?? "").slice(0, 1200),
     scores,
     strengths: takeNonEmptyStrings(data.strengths, 6, 240),
     findings: orderedFindings,
     nonVerified: collectNonVerified(data.nonVerified, evidenceSources.pages.length > 0),
-    quickWins: takeNonEmptyStrings(data.quickWins, 6, 240),
+    quickWins,
     source: "ai",
   };
 }
@@ -564,9 +588,7 @@ async function askOpenRouter(
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   const model = "nvidia/nemotron-3.5-super-vl:free";
   if (!apiKey) {
-    throw new Error(
-      "Le moteur IA n'est pas configuré. Renseignez OPENROUTER_API_KEY dans .env.local ou dans les variables du déploiement.",
-    );
+    throw new Error("Le service d’analyse est indisponible.");
   }
 
   try {
@@ -723,12 +745,7 @@ async function askOpenRouter(
       throw new Error("Le moteur IA a renvoyé un rapport invalide. Relancez l'audit.");
     }
     const report = sanitizeReport(raw, evidenceSources);
-    if (
-      !report.productName.trim() ||
-      !report.summary.trim() ||
-      !report.verdict.trim() ||
-      report.quickWins.length < 3
-    ) {
+    if (!report.productName.trim() || !report.summary.trim() || !report.verdict.trim()) {
       throw new Error("Le rapport IA est incomplet. Relancez l'audit.");
     }
     return report;
@@ -826,8 +843,7 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
     return {
       ok: false,
       errorKind: "unavailable",
-      error:
-        "Le moteur IA n'est pas configuré. Renseignez OPENROUTER_API_KEY dans .env.local ou dans les variables du déploiement.",
+      error: USER_AUDIT_UNAVAILABLE_MESSAGE,
     };
   }
 
@@ -1063,13 +1079,11 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
       captures: visionCaptures.map(({ id }) => id),
     });
   } catch (error) {
+    console.error("[lumen] audit generation failed", error);
     return {
       ok: false,
       errorKind: "unavailable",
-      error:
-        error instanceof Error
-          ? error.message
-          : "Le moteur IA n'a pas pu produire le rapport. Réessayez plus tard.",
+      error: USER_AUDIT_UNAVAILABLE_MESSAGE,
     };
   } finally {
     console.info("[lumen] audit generation timing", {
