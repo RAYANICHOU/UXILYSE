@@ -1,9 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import {
-  ADMIN_PASSWORD_MIN_LENGTH,
-  isAdminConfigValid,
-} from "@/lib/admin-config";
+import { isAdminConfigValid } from "@/lib/admin-config";
 import {
   AUDIT_RETENTION_DAYS,
   deleteAuditsInDateRange,
@@ -26,10 +23,7 @@ const UpdateCredentialsSchema = z.object({
   username: z.string().trim().min(3).max(80),
   newPassword: z
     .string()
-    .min(
-      ADMIN_PASSWORD_MIN_LENGTH,
-      `Le nouveau mot de passe doit contenir au moins ${ADMIN_PASSWORD_MIN_LENGTH} caractères.`,
-    )
+    .refine((password) => password.trim().length > 0, "Le mot de passe ne peut pas être vide.")
     .max(256),
 });
 const UpdateWorkspaceSettingsSchema = z.object({
@@ -110,7 +104,6 @@ export type AdminSettingsData = {
   databaseSource: "neon" | "pglite";
   auditRetentionDays: number;
   sessionDurationHours: number;
-  passwordMinLength: number;
 };
 
 function isAdminConfigured() {
@@ -297,7 +290,6 @@ export const getAdminSettings = createServerFn({ method: "GET" }).handler(async 
     databaseSource: dbSource,
     auditRetentionDays: AUDIT_RETENTION_DAYS,
     sessionDurationHours: SESSION_SECONDS / 60 / 60,
-    passwordMinLength: ADMIN_PASSWORD_MIN_LENGTH,
   } satisfies AdminSettingsData;
 });
 

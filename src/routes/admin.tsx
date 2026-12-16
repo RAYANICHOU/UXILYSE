@@ -473,9 +473,8 @@ function AdminPage() {
             </div>
             <h2 className="text-title font-semibold">Accès non configuré</h2>
             <p className="mt-3 text-sm leading-relaxed text-muted">
-              Configurez <code>ADMIN_PASSWORD</code> (15 caractères minimum) et{" "}
-              <code>ADMIN_SESSION_SECRET</code> (32 caractères minimum) dans les variables du
-              serveur, puis redéployez l’application.
+              Configurez <code>ADMIN_PASSWORD</code> et <code>ADMIN_SESSION_SECRET</code> dans les
+              variables du serveur, puis redéployez l’application.
             </p>
             <p className="mt-4 rounded-xl bg-wash p-4 text-sm leading-relaxed text-muted">
               Gardez ces valeurs confidentielles et configurez-les uniquement côté serveur, dans les
@@ -722,7 +721,6 @@ function AdminPage() {
                               id="new-admin-password"
                               type="password"
                               autoComplete="new-password"
-                              minLength={adminSettings.passwordMinLength}
                               maxLength={256}
                               required
                               value={newPassword}
@@ -739,7 +737,6 @@ function AdminPage() {
                               id="confirm-admin-password"
                               type="password"
                               autoComplete="new-password"
-                              minLength={adminSettings.passwordMinLength}
                               maxLength={256}
                               required
                               value={confirmPassword}
@@ -749,8 +746,7 @@ function AdminPage() {
                           </label>
                         </div>
                         <p className="mt-5 rounded-2xl bg-wash/70 p-4 text-sm leading-relaxed text-muted">
-                          Utilisez au moins {adminSettings.passwordMinLength} caractères. Le mot de
-                          passe est haché avec scrypt et n’est jamais consultable.
+                          Le mot de passe est haché avec scrypt et n’est jamais consultable.
                         </p>
                         <div className="mt-6 flex flex-wrap items-center gap-3">
                           <Button type="submit" disabled={loading}>
