@@ -132,6 +132,17 @@ function clamp(n: number, min = 0, max = 100) {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+function takeNonEmptyStrings(value: unknown, limit: number, maxLength: number): string[] {
+  if (!Array.isArray(value) || limit <= 0) return [];
+  const result: string[] = [];
+  for (const item of value) {
+    const text = String(item).slice(0, maxLength);
+    if (text) result.push(text);
+    if (result.length === limit) break;
+  }
+  return result;
+}
+
 export type PageFetchOutcome =
   | { kind: "ok"; html: string; url: string }
   | { kind: "not-found" }
@@ -463,19 +474,9 @@ function sanitizeReport(raw: unknown): AuditReport {
     verdict: String(data.verdict ?? "").slice(0, 240),
     summary: String(data.summary ?? "").slice(0, 1200),
     scores,
-    strengths: Array.isArray(data.strengths)
-      ? data.strengths
-          .map((s) => String(s).slice(0, 240))
-          .filter(Boolean)
-          .slice(0, 6)
-      : [],
+    strengths: takeNonEmptyStrings(data.strengths, 6, 240),
     findings,
-    quickWins: Array.isArray(data.quickWins)
-      ? data.quickWins
-          .map((s) => String(s).slice(0, 240))
-          .filter(Boolean)
-          .slice(0, 6)
-      : [],
+    quickWins: takeNonEmptyStrings(data.quickWins, 6, 240),
     source: "ai",
   };
 }

@@ -12,7 +12,7 @@ const APP_NAME = "Uxilyse";
 
 function AppShell() {
   return (
-    <html lang="fr" className="antialiased" data-theme="dark">
+    <html lang="fr" className="antialiased" data-theme="light">
       <head>
         <HeadContent />
       </head>
@@ -43,7 +43,7 @@ export const Route = createRootRoute({
         content:
           "Uxilyse audite l'UX et l'UI de n'importe quel site ou application, à partir d'un lien ou de captures d'écran.",
       },
-      { name: "theme-color", content: "#17181c" },
+      { name: "theme-color", content: "#f5f5f7" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },

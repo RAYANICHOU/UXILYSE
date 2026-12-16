@@ -1,8 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { isAdminConfigValid } from "@/lib/admin-config";
-import { deleteAuditsInDateRange, isValidAuditDate } from "@/lib/admin-audit-maintenance";
-import { getSql } from "@/lib/db";
+import {
+  ADMIN_PASSWORD_MIN_LENGTH,
+  isAdminConfigValid,
+} from "@/lib/admin-config";
+import {
+  AUDIT_RETENTION_DAYS,
+  deleteAuditsInDateRange,
+  isValidAuditDate,
+} from "@/lib/admin-audit-maintenance";
+import { getContactFormEnabled, setContactFormEnabled } from "@/lib/admin-workspace-settings";
+import { dbSource, getSql } from "@/lib/db";
 import type { AuditReport, SiteAudit } from "@/lib/audit-types";
 
 const ADMIN_COOKIE = "__Host-uxilyse-admin";
@@ -16,7 +24,16 @@ const LoginSchema = z.object({
 const UpdateCredentialsSchema = z.object({
   currentPassword: z.string().min(1).max(256),
   username: z.string().trim().min(3).max(80),
-  newPassword: z.string().min(1).max(256),
+  newPassword: z
+    .string()
+    .min(
+      ADMIN_PASSWORD_MIN_LENGTH,
+      `Le nouveau mot de passe doit contenir au moins ${ADMIN_PASSWORD_MIN_LENGTH} caractères.`,
+    )
+    .max(256),
+});
+const UpdateWorkspaceSettingsSchema = z.object({
+  contactFormEnabled: z.boolean(),
 });
 const AuditDateFilterSchema = z
   .string()
@@ -86,6 +103,16 @@ export type AdminDashboardData = {
   items: AdminAuditItem[] | AdminMessageItem[];
 };
 
+export type AdminSettingsData = {
+  username: string;
+  contactFormEnabled: boolean;
+  openRouterConfigured: boolean;
+  databaseSource: "neon" | "pglite";
+  auditRetentionDays: number;
+  sessionDurationHours: number;
+  passwordMinLength: number;
+};
+
 function isAdminConfigured() {
   return isAdminConfigValid(process.env.ADMIN_PASSWORD, process.env.ADMIN_SESSION_SECRET);
 }
@@ -110,8 +137,9 @@ async function getCredentialRecord() {
     username: string;
     password_hash: string;
     password_salt: string;
+    session_version: number;
   }>`
-    select username, password_hash, password_salt
+    select username, password_hash, password_salt, session_version
     from admin_credentials
     where id = 'admin'
   `;
@@ -119,8 +147,16 @@ async function getCredentialRecord() {
 }
 
 async function hashPassword(password: string, salt: string) {
-  const { scryptSync } = await import("node:crypto");
-  return scryptSync(password, salt, 64).toString("hex");
+  const { scrypt } = await import("node:crypto");
+  return new Promise<string>((resolve, reject) => {
+    scrypt(password, salt, 64, (error, derivedKey) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve(derivedKey.toString("hex"));
+    });
+  });
 }
 
 async function passwordMatches(password: string, salt: string, passwordHash: string) {
@@ -156,6 +192,7 @@ async function persistCredentials(username: string, password: string) {
       set username = excluded.username,
           password_hash = excluded.password_hash,
           password_salt = excluded.password_salt,
+          session_version = admin_credentials.session_version + 1,
           updated_at = current_timestamp
   `;
 }
@@ -172,18 +209,37 @@ async function secureEqual(left: string, right: string): Promise<boolean> {
   return timingSafeEqual(leftHash, rightHash);
 }
 
+async function setAdminSession(sessionVersion: number) {
+  const expiresAt = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
+  const { randomUUID } = await import("node:crypto");
+  const payload = `${expiresAt}.${sessionVersion}.${randomUUID()}`;
+  const token = `${payload}.${await sign(payload, await sessionSecret())}`;
+  const { setCookie } = await import("@tanstack/react-start/server");
+  setCookie(ADMIN_COOKIE, token, {
+    path: "/",
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict",
+    maxAge: SESSION_SECONDS,
+  });
+}
+
 async function hasAdminSession(): Promise<boolean> {
   if (!isAdminConfigured()) return false;
   const { getCookie } = await import("@tanstack/react-start/server");
   const value = getCookie(ADMIN_COOKIE);
   if (!value) return false;
 
-  const [expiresAt, nonce, signature, extra] = value.split(".");
-  if (!expiresAt || !nonce || !signature || extra !== undefined) return false;
+  const [expiresAt, versionValue, nonce, signature, extra] = value.split(".");
+  if (!expiresAt || !versionValue || !nonce || !signature || extra !== undefined) return false;
   const expiry = Number(expiresAt);
   if (!Number.isSafeInteger(expiry) || expiry <= Math.floor(Date.now() / 1000)) return false;
+  const sessionVersion = Number(versionValue);
+  if (!Number.isSafeInteger(sessionVersion) || sessionVersion < 1) return false;
 
-  const expected = await sign(`${expiresAt}.${nonce}`, await sessionSecret());
+  const record = await getCredentialRecord();
+  if (!record || record.session_version !== sessionVersion) return false;
+  const expected = await sign(`${expiresAt}.${versionValue}.${nonce}`, await sessionSecret());
   return secureEqual(signature, expected);
 }
 
@@ -217,23 +273,14 @@ export const loginAdmin = createServerFn({ method: "POST" })
       throw new Error("Mot de passe incorrect.");
     }
 
-    const record = await getCredentialRecord();
-    if (!record) await persistCredentials(data.username, data.password);
-
-    const expiresAt = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
-    const { randomUUID } = await import("node:crypto");
-    const payload = `${expiresAt}.${randomUUID()}`;
-    const token = `${payload}.${await sign(payload, await sessionSecret())}`;
-    const { setCookie } = await import("@tanstack/react-start/server");
-    setCookie(ADMIN_COOKIE, token, {
-      path: "/",
-      httpOnly: true,
-      secure: true,
-      sameSite: "strict",
-      maxAge: SESSION_SECONDS,
-    });
-    const updatedRecord = await getCredentialRecord();
-    return { authenticated: true, username: updatedRecord?.username ?? data.username };
+    let record = await getCredentialRecord();
+    if (!record) {
+      await persistCredentials(data.username, data.password);
+      record = await getCredentialRecord();
+    }
+    if (!record) throw new Error("Impossible de charger les identifiants administrateur.");
+    await setAdminSession(record.session_version);
+    return { authenticated: true, username: record.username };
   });
 
 export const getAdminSettings = createServerFn({ method: "GET" }).handler(async () => {
@@ -242,7 +289,16 @@ export const getAdminSettings = createServerFn({ method: "GET" }).handler(async 
   const { setResponseHeader } = await import("@tanstack/react-start/server");
   setResponseHeader("Cache-Control", "private, no-store");
   const record = await getCredentialRecord();
-  return { username: record?.username ?? bootstrapUsername() };
+  const sql = await getSql();
+  return {
+    username: record?.username ?? bootstrapUsername(),
+    contactFormEnabled: await getContactFormEnabled(sql.query),
+    openRouterConfigured: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
+    databaseSource: dbSource,
+    auditRetentionDays: AUDIT_RETENTION_DAYS,
+    sessionDurationHours: SESSION_SECONDS / 60 / 60,
+    passwordMinLength: ADMIN_PASSWORD_MIN_LENGTH,
+  } satisfies AdminSettingsData;
 });
 
 export const updateAdminCredentials = createServerFn({ method: "POST" })
@@ -257,7 +313,23 @@ export const updateAdminCredentials = createServerFn({ method: "POST" })
       throw new Error("Le mot de passe actuel est incorrect.");
     }
     await persistCredentials(data.username, data.newPassword);
+    const updatedRecord = await getCredentialRecord();
+    if (!updatedRecord) throw new Error("Impossible de charger les identifiants administrateur.");
+    await setAdminSession(updatedRecord.session_version);
     return { username: data.username };
+  });
+
+export const updateAdminWorkspaceSettings = createServerFn({ method: "POST" })
+  .validator((input: unknown) => UpdateWorkspaceSettingsSchema.parse(input))
+  .handler(async ({ data }) => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const sql = await getSql();
+    return {
+      contactFormEnabled: await setContactFormEnabled(sql.query, data.contactFormEnabled),
+    };
   });
 
 export const logoutAdmin = createServerFn({ method: "POST" }).handler(async () => {

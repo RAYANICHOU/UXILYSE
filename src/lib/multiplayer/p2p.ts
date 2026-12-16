@@ -347,15 +347,21 @@ export class P2PRoom {
 
   /** Apply buffered ICE candidates once a remote description is in place. */
   private async flushPendingCandidates(slot: PeerSlot): Promise<void> {
-    while (slot.pendingCandidates.length > 0) {
-      const candidate = slot.pendingCandidates.shift()!;
+    let index = 0;
+    while (index < slot.pendingCandidates.length) {
+      const candidate = slot.pendingCandidates[index]!;
+      index += 1;
       try {
         await slot.pc.addIceCandidate(candidate);
       } catch (err) {
         if (!slot.ignoreOffer) console.warn("[p2p] addIceCandidate failed:", err);
       }
-      if (this.closed) return;
+      if (this.closed) {
+        slot.pendingCandidates.splice(0, index);
+        return;
+      }
     }
+    slot.pendingCandidates.splice(0, index);
   }
 
   private async onSignal(

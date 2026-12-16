@@ -125,6 +125,25 @@ describe("callTool failure memo", () => {
     });
   });
 
+  it("bounds memo growth and evicts the oldest unique failures", async () => {
+    await withStubbedGate(500, { ok: false, errorMessage: "boom" }, async (calls) => {
+      const options = {
+        connectorType: ConnectorType.GoogleDrive,
+        token: fakeJwt({ sub: "memo-user-cap", iat: 1000, exp: 2000 }),
+      };
+      for (let index = 0; index < 300; index += 1) {
+        await callTool("google_drive_search", { q: `bounded-${index}` }, options);
+      }
+
+      assert.ok(failureMemoSize() <= 256);
+      assert.equal(calls(), 300);
+      await callTool("google_drive_search", { q: "bounded-0" }, options);
+      assert.equal(calls(), 301, "the oldest entry must have been evicted");
+      await callTool("google_drive_search", { q: "bounded-299" }, options);
+      assert.equal(calls(), 301, "the newest entry must still be memoized");
+    });
+  });
+
   it("never memoizes login-required 401s", async () => {
     process.env.GROK_PROJECT_ID = "proj-1";
     try {

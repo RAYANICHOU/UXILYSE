@@ -2,14 +2,17 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Activity,
   ArrowLeft,
+  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
   Clock3,
+  Database,
   ExternalLink,
   FileSearch,
+  Inbox,
   LogOut,
   Mail,
   RefreshCw,
@@ -23,6 +26,7 @@ import {
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { SCORE_KEYS, SCORE_LABELS, SEVERITY_LABELS, type FindingSeverity } from "@/lib/audit-types";
 import {
   getAdminDashboard,
@@ -32,9 +36,11 @@ import {
   loginAdmin,
   logoutAdmin,
   updateAdminCredentials,
+  updateAdminWorkspaceSettings,
   type AdminAuditItem,
   type AdminDashboardData,
   type AdminMessageItem,
+  type AdminSettingsData,
 } from "@/lib/admin";
 import { AUDIT_RETENTION_DAYS } from "@/lib/admin-audit-maintenance";
 
@@ -97,6 +103,7 @@ function isMessageSourceFilter(value: string): value is MessageSourceFilter {
 
 function AdminPage() {
   const [status, setStatus] = useState<AdminStatus | null>(null);
+  const [adminSettings, setAdminSettings] = useState<AdminSettingsData | null>(null);
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [section, setSection] = useState<AdminSection>("audits");
@@ -190,6 +197,7 @@ function AdminPage() {
             getAdminDashboard({ data: { section: "audits", offset: 0, ...EMPTY_FILTERS } }),
           ]);
           if (!active) return;
+          setAdminSettings(settings);
           setUsername(settings.username);
           setNewUsername(settings.username);
           setDashboard(data);
@@ -224,6 +232,7 @@ function AdminPage() {
       setUsername(result.username);
       setNewUsername(result.username);
       setStatus({ configured: true, authenticated: true });
+      setAdminSettings(await getAdminSettings());
       await loadDashboard("audits", 0, EMPTY_FILTERS);
       setSection("audits");
       setCurrentPassword("");
@@ -266,6 +275,42 @@ function AdminPage() {
         saveError instanceof Error
           ? saveError.message
           : "Impossible d’enregistrer les changements.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function updateContactAvailability(enabled: boolean) {
+    if (
+      !enabled &&
+      !window.confirm(
+        "Mettre le formulaire de contact en pause ? Les visiteurs ne pourront plus envoyer de demande.",
+      )
+    ) {
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await updateAdminWorkspaceSettings({
+        data: { contactFormEnabled: enabled },
+      });
+      setAdminSettings((current) =>
+        current ? { ...current, contactFormEnabled: result.contactFormEnabled } : current,
+      );
+      setNotice(
+        result.contactFormEnabled
+          ? "Le formulaire de contact est de nouveau disponible."
+          : "Le formulaire de contact est en pause.",
+      );
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "Impossible de modifier la disponibilité du formulaire.",
       );
     } finally {
       setLoading(false);
@@ -353,6 +398,12 @@ function AdminPage() {
     filters.auditFrom === auditFrom &&
     filters.auditTo === auditTo;
   const canDeleteAudits = section === "audits" && hasAppliedAuditPeriod && auditDeletionCount > 0;
+  const completedAuditCount =
+    (dashboard?.counts.successfulAudits ?? 0) + (dashboard?.counts.failedAudits ?? 0);
+  const successRate =
+    completedAuditCount > 0
+      ? `${Math.round(((dashboard?.counts.successfulAudits ?? 0) / completedAuditCount) * 100)} %`
+      : undefined;
 
   return (
     <main className="min-h-dvh bg-bg px-4 pb-16 text-ink sm:px-8">
@@ -364,29 +415,32 @@ function AdminPage() {
           <ArrowLeft className="size-4" />
           Retour au site
         </Link>
-        {status?.authenticated ? (
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden items-center gap-2 sm:flex">
-              <span className="grid size-9 place-items-center rounded-full bg-wash text-sm font-semibold text-accent">
-                {username.slice(0, 1).toUpperCase()}
-              </span>
-              <div className="max-w-40">
-                <p className="text-caption text-subtle">Connecté en tant que</p>
-                <p className="truncate text-sm font-medium">{username}</p>
+        <div className="flex items-center gap-2 sm:gap-3">
+          <ThemeToggle />
+          {status?.authenticated ? (
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="hidden items-center gap-2 sm:flex">
+                <span className="grid size-9 place-items-center rounded-full bg-wash text-sm font-semibold text-accent">
+                  {username.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="max-w-40">
+                  <p className="text-caption text-subtle">Connecté en tant que</p>
+                  <p className="truncate text-sm font-medium">{username}</p>
+                </div>
               </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void signOut()}
+                disabled={loading}
+                aria-label="Se déconnecter"
+              >
+                <LogOut className="size-4" />
+                <span className="hidden sm:inline">Déconnexion</span>
+              </Button>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void signOut()}
-              disabled={loading}
-              aria-label="Se déconnecter"
-            >
-              <LogOut className="size-4" />
-              <span className="hidden sm:inline">Déconnexion</span>
-            </Button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </header>
 
       <section className="mx-auto max-w-7xl pt-8 sm:pt-12">
@@ -394,11 +448,11 @@ function AdminPage() {
           <div>
             <p className="mb-2 inline-flex items-center gap-2 text-caption font-medium uppercase tracking-[0.16em] text-muted">
               <ShieldCheck className="size-4 text-accent" />
-              Espace sécurisé
+              ESPACE UXILYSE · ADMINISTRATION
             </p>
-            <h1 className="text-display font-semibold tracking-tight">Administration</h1>
+            <h1 className="text-display font-semibold tracking-tight">Console Uxilyse</h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-              Suivez les audits, retrouvez les demandes reçues et gérez les accès.
+              Pilotez les audits, consultez les demandes et gérez les réglages de votre espace.
             </p>
           </div>
         </div>
@@ -419,8 +473,9 @@ function AdminPage() {
             </div>
             <h2 className="text-title font-semibold">Accès non configuré</h2>
             <p className="mt-3 text-sm leading-relaxed text-muted">
-              Ajoutez <code>ADMIN_PASSWORD</code> et <code>ADMIN_SESSION_SECRET</code> aux variables
-              d’environnement du serveur, puis redéployez l’application.
+              Configurez <code>ADMIN_PASSWORD</code> (15 caractères minimum) et{" "}
+              <code>ADMIN_SESSION_SECRET</code> (32 caractères minimum) dans les variables du
+              serveur, puis redéployez l’application.
             </p>
             <p className="mt-4 rounded-xl bg-wash p-4 text-sm leading-relaxed text-muted">
               Gardez ces valeurs confidentielles et configurez-les uniquement côté serveur, dans les
@@ -489,7 +544,7 @@ function AdminPage() {
           </form>
         ) : (
           <>
-            <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+            <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
               <StatCard
                 label={`Audits · conservation ${AUDIT_RETENTION_DAYS} j`}
                 value={dashboard?.counts.audits}
@@ -514,6 +569,12 @@ function AdminPage() {
                 tone="critical"
               />
               <StatCard label="Messages reçus" value={dashboard?.counts.messages} icon={Mail} />
+              <StatCard
+                label="Taux de réussite"
+                value={successRate}
+                icon={Activity}
+                tone="positive"
+              />
             </div>
 
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -559,7 +620,7 @@ function AdminPage() {
                   disabled={loading}
                 >
                   <ShieldCheck className="size-4" />
-                  Paramètres
+                  Réglages
                 </Button>
               </div>
               {section !== "settings" ? (
@@ -593,108 +654,251 @@ function AdminPage() {
             ) : null}
 
             {section === "settings" ? (
-              <form
-                onSubmit={saveCredentials}
+              <div
                 role="tabpanel"
                 id="admin-panel"
                 aria-labelledby="admin-tab-settings"
-                className="max-w-3xl rounded-3xl border border-line/70 bg-surface p-6 shadow-border sm:p-8"
+                className="space-y-5"
               >
-                <div className="mb-7 flex items-start gap-3">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-wash text-accent">
-                    <ShieldCheck className="size-5" />
-                  </span>
-                  <div>
-                    <h2 className="text-title font-semibold">Sécurité du compte</h2>
-                    <p className="mt-1 text-sm leading-relaxed text-muted">
-                      Modifiez votre nom d’utilisateur ou votre mot de passe administrateur.
-                    </p>
+                <div className="mb-1">
+                  <h2 className="text-title font-semibold">Réglages de l’espace</h2>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">
+                    Gérez les accès, la disponibilité des demandes et le fonctionnement d’Uxilyse.
+                  </p>
+                </div>
+
+                {adminSettings ? (
+                  <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)]">
+                    <details className="group rounded-3xl border border-line/70 bg-surface shadow-border">
+                      <summary className="flex cursor-pointer list-none items-start gap-3 rounded-3xl p-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:p-8 [&::-webkit-details-marker]:hidden">
+                        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-wash text-accent">
+                          <ShieldCheck className="size-5" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-title font-semibold">Compte et sécurité</h3>
+                          <p className="mt-1 text-sm leading-relaxed text-muted">
+                            Le changement des identifiants révoque les autres sessions ouvertes.
+                          </p>
+                        </div>
+                        <ChevronDown
+                          className="mt-1 size-5 shrink-0 text-muted transition-transform group-open:rotate-180"
+                          aria-hidden="true"
+                        />
+                      </summary>
+                      <form onSubmit={saveCredentials} className="border-t border-line p-6 sm:p-8">
+                        <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+                          <label
+                            htmlFor="current-admin-password"
+                            className="block text-sm font-medium"
+                          >
+                            Mot de passe actuel
+                            <Input
+                              id="current-admin-password"
+                              type="password"
+                              autoComplete="current-password"
+                              maxLength={256}
+                              required
+                              value={currentPassword}
+                              onChange={(event) => setCurrentPassword(event.target.value)}
+                              className="mt-2"
+                            />
+                          </label>
+                          <label htmlFor="new-admin-username" className="block text-sm font-medium">
+                            Nom d’utilisateur
+                            <Input
+                              id="new-admin-username"
+                              autoComplete="username"
+                              minLength={3}
+                              maxLength={80}
+                              required
+                              value={newUsername}
+                              onChange={(event) => setNewUsername(event.target.value)}
+                              className="mt-2"
+                            />
+                          </label>
+                          <label htmlFor="new-admin-password" className="block text-sm font-medium">
+                            Nouveau mot de passe
+                            <Input
+                              id="new-admin-password"
+                              type="password"
+                              autoComplete="new-password"
+                              minLength={adminSettings.passwordMinLength}
+                              maxLength={256}
+                              required
+                              value={newPassword}
+                              onChange={(event) => setNewPassword(event.target.value)}
+                              className="mt-2"
+                            />
+                          </label>
+                          <label
+                            htmlFor="confirm-admin-password"
+                            className="block text-sm font-medium"
+                          >
+                            Confirmer le nouveau mot de passe
+                            <Input
+                              id="confirm-admin-password"
+                              type="password"
+                              autoComplete="new-password"
+                              minLength={adminSettings.passwordMinLength}
+                              maxLength={256}
+                              required
+                              value={confirmPassword}
+                              onChange={(event) => setConfirmPassword(event.target.value)}
+                              className="mt-2"
+                            />
+                          </label>
+                        </div>
+                        <p className="mt-5 rounded-2xl bg-wash/70 p-4 text-sm leading-relaxed text-muted">
+                          Utilisez au moins {adminSettings.passwordMinLength} caractères. Le mot de
+                          passe est haché avec scrypt et n’est jamais consultable.
+                        </p>
+                        <div className="mt-6 flex flex-wrap items-center gap-3">
+                          <Button type="submit" disabled={loading}>
+                            {loading ? (
+                              <RefreshCw className="size-4 animate-spin" />
+                            ) : (
+                              <ShieldCheck className="size-4" />
+                            )}
+                            {loading ? "Enregistrement…" : "Mettre à jour les accès"}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={loading}
+                            onClick={() => {
+                              setError("");
+                              setNotice("");
+                              setNewUsername(username);
+                              setCurrentPassword("");
+                              setNewPassword("");
+                              setConfirmPassword("");
+                            }}
+                          >
+                            Annuler
+                          </Button>
+                        </div>
+                      </form>
+                    </details>
+
+                    <div className="space-y-5">
+                      <section className="rounded-3xl border border-line/70 bg-surface p-6 shadow-border">
+                        <div className="flex items-start gap-3">
+                          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-wash text-accent">
+                            <Inbox className="size-5" aria-hidden="true" />
+                          </span>
+                          <div>
+                            <h3 className="font-semibold">Demandes de contact</h3>
+                            <p className="mt-1 text-sm leading-relaxed text-muted">
+                              Les demandes sont stockées dans l’espace admin. Aucun e-mail
+                              automatique n’est envoyé.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                          <span
+                            className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-caption font-medium ${
+                              adminSettings.contactFormEnabled
+                                ? "bg-praise/10 text-praise"
+                                : "bg-major/10 text-major"
+                            }`}
+                          >
+                            <span className="size-1.5 rounded-full bg-current" />
+                            {adminSettings.contactFormEnabled ? "Réception active" : "En pause"}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={loading}
+                            onClick={() =>
+                              void updateContactAvailability(!adminSettings.contactFormEnabled)
+                            }
+                          >
+                            {adminSettings.contactFormEnabled
+                              ? "Mettre en pause"
+                              : "Réactiver le formulaire"}
+                          </Button>
+                        </div>
+                      </section>
+
+                      <details className="group rounded-3xl border border-line/70 bg-surface shadow-border">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
+                          <div>
+                            <h3 className="font-semibold">Fonctionnement</h3>
+                            <p className="mt-1 text-sm text-muted">
+                              Services, stockage et conservation des données
+                            </p>
+                          </div>
+                          <ChevronDown
+                            className="size-5 shrink-0 text-muted transition-transform group-open:rotate-180"
+                            aria-hidden="true"
+                          />
+                        </summary>
+                        <div className="border-t border-line px-6 py-5">
+                          <div className="divide-y divide-line">
+                            <SettingStatus
+                              icon={Bot}
+                              label="Moteur d’audit"
+                              value={
+                                adminSettings.openRouterConfigured
+                                  ? "OpenRouter configuré"
+                                  : "Clé OpenRouter manquante"
+                              }
+                              positive={adminSettings.openRouterConfigured}
+                            />
+                            <SettingStatus
+                              icon={Database}
+                              label="Stockage"
+                              value={
+                                adminSettings.databaseSource === "neon"
+                                  ? "PostgreSQL · Neon"
+                                  : "PGlite · local"
+                              }
+                              positive={adminSettings.databaseSource === "neon"}
+                            />
+                            <SettingStatus
+                              icon={Clock3}
+                              label="Conservation des audits"
+                              value={`${adminSettings.auditRetentionDays} jours · purge automatique`}
+                            />
+                            <SettingStatus
+                              icon={ShieldCheck}
+                              label="Session admin"
+                              value={`${adminSettings.sessionDurationHours} h · cookie sécurisé`}
+                              positive
+                            />
+                          </div>
+                          {adminSettings.databaseSource === "pglite" ? (
+                            <p className="mt-4 rounded-xl bg-major/10 p-3 text-caption leading-relaxed text-major">
+                              Le stockage local n’est pas persistant en production serverless.
+                              Configurez PostgreSQL dans Vercel pour conserver les données.
+                            </p>
+                          ) : null}
+                        </div>
+                      </details>
+
+                      <details className="group rounded-3xl border border-major/20 bg-major/5">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
+                          <h3 className="text-sm font-semibold">
+                            Protection contre les tentatives
+                          </h3>
+                          <ChevronDown
+                            className="size-5 shrink-0 text-muted transition-transform group-open:rotate-180"
+                            aria-hidden="true"
+                          />
+                        </summary>
+                        <p className="border-t border-major/20 px-5 py-4 text-sm leading-relaxed text-muted">
+                          En production, ajoutez une règle de limitation des connexions dans le
+                          pare-feu Vercel. Cette protection est gérée par la plateforme.
+                        </p>
+                      </details>
+                    </div>
                   </div>
-                </div>
-                <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-                  <label htmlFor="current-admin-password" className="block text-sm font-medium">
-                    Mot de passe actuel
-                    <Input
-                      id="current-admin-password"
-                      type="password"
-                      autoComplete="current-password"
-                      maxLength={256}
-                      required
-                      value={currentPassword}
-                      onChange={(event) => setCurrentPassword(event.target.value)}
-                      className="mt-2"
-                    />
-                  </label>
-                  <label htmlFor="new-admin-username" className="block text-sm font-medium">
-                    Nouveau nom d’utilisateur
-                    <Input
-                      id="new-admin-username"
-                      autoComplete="username"
-                      minLength={3}
-                      maxLength={80}
-                      required
-                      value={newUsername}
-                      onChange={(event) => setNewUsername(event.target.value)}
-                      className="mt-2"
-                    />
-                  </label>
-                  <label htmlFor="new-admin-password" className="block text-sm font-medium">
-                    Nouveau mot de passe
-                    <Input
-                      id="new-admin-password"
-                      type="password"
-                      autoComplete="new-password"
-                      maxLength={256}
-                      required
-                      value={newPassword}
-                      onChange={(event) => setNewPassword(event.target.value)}
-                      className="mt-2"
-                    />
-                  </label>
-                  <label htmlFor="confirm-admin-password" className="block text-sm font-medium">
-                    Confirmer le nouveau mot de passe
-                    <Input
-                      id="confirm-admin-password"
-                      type="password"
-                      autoComplete="new-password"
-                      maxLength={256}
-                      required
-                      value={confirmPassword}
-                      onChange={(event) => setConfirmPassword(event.target.value)}
-                      className="mt-2"
-                    />
-                  </label>
-                </div>
-                <p className="mt-5 rounded-2xl bg-wash/70 p-4 text-sm leading-relaxed text-muted">
-                  Le mot de passe est stocké sous forme hachée. Aucun minimum de longueur n’est
-                  imposé; privilégiez toutefois une phrase de passe longue et unique.
-                </p>
-                <div className="mt-6 flex flex-wrap items-center gap-3">
-                  <Button type="submit" disabled={loading}>
-                    {loading ? (
-                      <RefreshCw className="size-4 animate-spin" />
-                    ) : (
-                      <ShieldCheck className="size-4" />
-                    )}
-                    {loading ? "Enregistrement…" : "Enregistrer les changements"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={loading}
-                    onClick={() => {
-                      setError("");
-                      setNotice("");
-                      setNewUsername(username);
-                      setCurrentPassword("");
-                      setNewPassword("");
-                      setConfirmPassword("");
-                    }}
-                  >
-                    Annuler
-                  </Button>
-                </div>
-              </form>
+                ) : (
+                  <div role="status" className="rounded-2xl bg-surface p-6 text-sm text-muted">
+                    Chargement des réglages de l’espace…
+                  </div>
+                )}
+              </div>
             ) : (
               <section
                 role="tabpanel"
@@ -930,7 +1134,7 @@ function StatCard({
   tone = "neutral",
 }: {
   label: string;
-  value: number | undefined;
+  value: number | string | undefined;
   icon: LucideIcon;
   tone?: "neutral" | "positive" | "warning" | "critical";
 }) {
@@ -947,9 +1151,37 @@ function StatCard({
         <Icon className="size-5" aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <p className="text-2xl font-semibold tracking-tight tabular-nums">{value ?? "—"}</p>
+        <p className="text-2xl font-semibold tracking-tight tabular-nums">
+          {typeof value === "number"
+            ? new Intl.NumberFormat("fr-FR").format(value)
+            : (value ?? "—")}
+        </p>
         <p className="truncate text-caption text-muted">{label}</p>
       </div>
+    </div>
+  );
+}
+
+function SettingStatus({
+  icon: Icon,
+  label,
+  value,
+  positive = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  positive?: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+      <div className="flex min-w-0 items-center gap-3">
+        <Icon className="size-4 shrink-0 text-muted" aria-hidden="true" />
+        <span className="truncate text-sm text-muted">{label}</span>
+      </div>
+      <span className={`shrink-0 text-right text-sm font-medium ${positive ? "text-praise" : ""}`}>
+        {value}
+      </span>
     </div>
   );
 }

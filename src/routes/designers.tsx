@@ -1,14 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Header } from "@/components/lumen/header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  CONTACT_FORM_UNDER_MAINTENANCE,
-  createContactRequest,
-} from "@/lib/contact";
+import { createContactRequest, getContactFormStatus } from "@/lib/contact";
 
 export const Route = createFileRoute("/designers")({
   component: ContactPage,
@@ -19,6 +16,25 @@ function ContactPage() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
+  const [contactFormEnabled, setContactFormEnabled] = useState<boolean | null>(null);
+  const [contactStatusUnavailable, setContactStatusUnavailable] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void getContactFormStatus()
+      .then(({ enabled }) => {
+        if (active) setContactFormEnabled(enabled);
+      })
+      .catch(() => {
+        if (active) {
+          setContactFormEnabled(false);
+          setContactStatusUnavailable(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,9 +64,15 @@ function ContactPage() {
         <section className="mt-12 rounded-2xl bg-surface p-6 shadow-border sm:mt-16 sm:p-10">
           <p className="text-caption font-medium tracking-widest text-subtle">Contact</p>
           <h1 className="mt-4 text-display font-medium tracking-tight">Parlons de votre projet.</h1>
-          {CONTACT_FORM_UNDER_MAINTENANCE ? (
+          {contactFormEnabled === null ? (
             <p role="status" className="mt-4 max-w-lg text-body leading-relaxed text-muted">
-              Le formulaire de contact est temporairement en maintenance. Merci de revenir bientôt.
+              Vérification de la disponibilité du formulaire…
+            </p>
+          ) : !contactFormEnabled ? (
+            <p role="status" className="mt-4 max-w-lg text-body leading-relaxed text-muted">
+              {contactStatusUnavailable
+                ? "Le formulaire est temporairement indisponible. Merci de réessayer plus tard."
+                : "Le formulaire de contact est temporairement en maintenance. Merci de revenir bientôt."}
             </p>
           ) : (
             <>

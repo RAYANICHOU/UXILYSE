@@ -236,6 +236,7 @@ function crossSiteBlockedResult(): CallToolResult | null {
 }
 
 const FAILURE_MEMO_TTL_MS = 5_000;
+const FAILURE_MEMO_MAX_ENTRIES = 256;
 const failureMemo = new Map<string, { at: number; result: CallToolResult }>();
 
 function tokenIdentityKey(token: string): string {
@@ -278,7 +279,12 @@ function memoizeFailure(key: string | null, result: CallToolResult): CallToolRes
   for (const [staleKey, entry] of failureMemo) {
     if (now - entry.at > FAILURE_MEMO_TTL_MS) failureMemo.delete(staleKey);
   }
+  failureMemo.delete(key);
   failureMemo.set(key, { at: now, result });
+  if (failureMemo.size > FAILURE_MEMO_MAX_ENTRIES) {
+    const oldest = failureMemo.keys().next();
+    if (!oldest.done) failureMemo.delete(oldest.value);
+  }
   return result;
 }
 

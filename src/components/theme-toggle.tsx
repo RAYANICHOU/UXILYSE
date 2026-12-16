@@ -1,0 +1,61 @@
+import { Moon, Sun } from "lucide-react";
+import { useEffect, useState } from "react";
+
+function getSavedDarkMode() {
+  if (typeof window === "undefined") return false;
+  try {
+    const currentTheme = window.localStorage.getItem("uxilyse.theme");
+    const savedTheme = currentTheme ?? window.localStorage.getItem("uxify.theme");
+    if (savedTheme && !currentTheme) {
+      try {
+        window.localStorage.setItem("uxilyse.theme", savedTheme);
+        window.localStorage.removeItem("uxify.theme");
+      } catch {
+        // Keep using the legacy preference if storage migration is unavailable.
+      }
+    }
+    return savedTheme === "dark";
+  } catch {
+    return false;
+  }
+}
+
+export function ThemeToggle() {
+  const [darkMode, setDarkMode] = useState(false);
+  const [themeLoaded, setThemeLoaded] = useState(false);
+
+  useEffect(() => {
+    setDarkMode(getSavedDarkMode());
+    setThemeLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!themeLoaded) return;
+    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", darkMode ? "#17181c" : "#f5f5f7");
+    try {
+      window.localStorage.setItem("uxilyse.theme", darkMode ? "dark" : "light");
+    } catch {
+      // The selected theme remains active for the current page.
+    }
+  }, [darkMode, themeLoaded]);
+
+  return (
+    <button
+      type="button"
+      aria-label={darkMode ? "Activer le mode clair" : "Activer le mode sombre"}
+      aria-pressed={darkMode}
+      title={darkMode ? "Mode clair" : "Mode sombre"}
+      onClick={() => setDarkMode((current) => !current)}
+      className="inline-flex size-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-wash hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      {darkMode ? (
+        <Sun className="size-4" strokeWidth={1.8} />
+      ) : (
+        <Moon className="size-4" strokeWidth={1.8} />
+      )}
+    </button>
+  );
+}

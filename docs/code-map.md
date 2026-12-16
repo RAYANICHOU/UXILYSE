@@ -31,13 +31,13 @@ Sans `DATABASE_URL`, l'application utilise PGlite. Le build Vercel inclut et vé
 
 ## Administration
 
-La page `/admin` est protégée par un mot de passe serveur dédié et reste désactivée tant que `ADMIN_PASSWORD` et `ADMIN_SESSION_SECRET` ne sont pas renseignés, en local comme en production. Le code n'impose pas de longueur minimale : choisis néanmoins un mot de passe difficile à deviner et un secret de session long et aléatoire, car une valeur courte réduit fortement la sécurité. Définis ces variables dans `.env.local` en développement et dans les secrets serveur en production. `ADMIN_USERNAME` est facultatif (par défaut `admin`). Exemple de génération : `openssl rand -hex 24` pour le mot de passe et `openssl rand -hex 32` pour les secrets de session et de cron. Ne préfixe jamais ces valeurs par `VITE_`. Les sessions utilisent un cookie `HttpOnly`, `Secure`, `SameSite=Strict`, valable 8 heures.
+La page `/admin` est protégée par un mot de passe serveur dédié et reste désactivée si `ADMIN_PASSWORD` contient moins de 15 caractères ou `ADMIN_SESSION_SECRET` moins de 32, en local comme en production. Les nouveaux mots de passe sont validés côté serveur et hachés par scrypt. Définis ces variables dans `.env.local` en développement et dans les secrets serveur en production. `ADMIN_USERNAME` est facultatif (par défaut `admin`). Exemple de génération : `openssl rand -hex 24` pour le mot de passe et `openssl rand -hex 32` pour les secrets de session et de cron. Ne préfixe jamais ces valeurs par `VITE_`. Les sessions utilisent un cookie `HttpOnly`, `Secure`, `SameSite=Strict`, valable 8 heures. Modifier les identifiants révoque les autres sessions. En production, configure aussi une limitation de tentatives de connexion dans le pare-feu Vercel ou un proxy de confiance.
 
 Le tableau de bord liste les audits, leurs statuts, durées et rapports, ainsi que les messages des formulaires. Recherche les audits par produit, URL, erreur ou identifiant, et les messages par nom, e-mail, contenu ou identifiant de designer ; les filtres par statut, période et type de message, ainsi que la pagination, s'appliquent côté serveur. Les indicateurs présentent les volumes d'audits réussis, en cours ou en échec. La suppression groupée retire tous les audits compris entre les dates choisies, bornes incluses, quels que soient le statut et les filtres de recherche ; une confirmation est requise. L'onglet « Paramètres » permet de modifier le nom d'utilisateur et le mot de passe ; ce dernier est stocké haché en base.
 
 Les audits conservent leur URL sans paramètres ni fragment, le rapport et les métadonnées pendant 30 jours ; les captures envoyées ne sont jamais conservées. Vercel lance chaque jour à 03:00 UTC une purge des audits expirés, protégée par `CRON_SECRET` (à définir dans les variables serveur Vercel et, pour les tests locaux, dans `.env.local`). Pour limiter la charge, chaque exécution supprime au plus 10 000 lignes ; un éventuel retard est résorbé par les exécutions suivantes. Les messages existants suivent leur conservation actuelle en base. Les audits commencés avant cette fonctionnalité ne sont pas rétroactivement disponibles. En production, ajoute une limitation de tentatives de connexion au niveau du fournisseur ou du proxy.
 
-Le formulaire public `/designers` est temporairement en maintenance : il affiche un message et les envois sont bloqués côté serveur. Pour le réactiver, passe `CONTACT_FORM_UNDER_MAINTENANCE` à `false` dans `src/lib/contact.ts`. Lorsqu'il est actif, chaque demande est enregistrée dans `contact_requests`, affichée dans « Messages » → « Contacts » de l’admin. Aucun e-mail n'est envoyé.
+Les réglages de l’espace `/admin` distinguent l’accès au compte du fonctionnement de l’application : ils affichent l’état du moteur OpenRouter, du stockage, de la conservation des audits et de la réception des demandes. Le formulaire public `/designers` peut être mis en pause ou réactivé depuis l’admin ; l’API vérifie aussi cet état côté serveur. Les demandes sont enregistrées dans `contact_requests`, affichées dans « Messages » → « Contacts » et ne déclenchent aucun e-mail automatique. Les réglages sont conservés dans `admin_workspace_settings` ; les versions de session sont stockées dans `admin_credentials` afin de révoquer les sessions après un changement d’identifiants.
 
 ## Export du rapport
 
@@ -45,23 +45,23 @@ Le bouton « Exporter en PDF » ouvre la boîte de dialogue d'impression du navi
 
 ## Où chercher selon le problème
 
-| Symptôme                                                | Premier fichier à ouvrir             | Ensuite                                                                                |
-| ------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------- |
-| La page d'accueil ne s'affiche plus                     | `src/routes/index.tsx`               | `src/components/lumen/landing.tsx`, `src/lib/audit-store.ts`                           |
-| Le formulaire URL ou les captures ne réagissent plus    | `src/components/lumen/landing.tsx`   | `src/components/lumen/dropzone.tsx`, `src/lib/compress-image.ts`                       |
-| Le formulaire de contact ne transmet pas les messages   | `src/routes/designers.tsx`           | `src/lib/contact.ts`, `src/lib/admin.ts`                           |
-| Le backoffice ou sa connexion ne fonctionne pas         | `src/routes/admin.tsx`               | `src/lib/admin.ts`, `src/lib/run-audit.ts`, `migrations/0006_admin_audit_requests.sql` |
-| L'audit ne démarre pas ou échoue                        | `src/components/lumen/landing.tsx`   | `src/lib/run-audit.ts`, puis les variables d'environnement                             |
-| L'écran de chargement est incorrect                     | `src/components/lumen/analyzing.tsx` | `src/lib/audit-store.ts`                                                               |
-| Le rapport est vide ou mal présenté                     | `src/components/lumen/report.tsx`    | `src/lib/audit-types.ts`, `src/lib/run-audit.ts`                                       |
-| Les scores ou les findings sont incohérents             | `src/lib/audit-types.ts`             | `src/lib/site-signals.ts`, `src/lib/run-audit.ts`                                      |
-| Les couleurs, espacements ou animations sont incorrects | `src/styles.css`                     | le composant qui porte la classe CSS concernée                                         |
-| Le mode sombre ou le header ne fonctionne plus          | `src/components/lumen/header.tsx`    | `src/styles.css`, `src/routes/__root.tsx`                                              |
-| Le compte ou l'historique ne s'ouvre pas                | `src/routes/compte.tsx`              | `src/routes/historique.tsx`, `src/lib/auth/use-current-user.ts`                        |
-| Une préférence utilisateur ne s'enregistre pas          | `src/routes/parametres.tsx`          | `src/components/lumen/header.tsx`, `src/styles.css`                                    |
-| La navigation entre pages est cassée                    | `src/routes/`                        | `src/routeTree.gen.ts`, `src/router.tsx`                                               |
-| La connexion ou la session est cassée                   | `src/lib/auth/client.ts`             | `src/lib/auth/provider.tsx`, `src/lib/auth/server.ts`, `src/lib/auth/verify.server.ts` |
-| Les données ne se sauvegardent plus                     | `src/lib/db.ts`                      | `src/lib/app-data/`, `migrations/`                                                     |
+| Symptôme                                                | Premier fichier à ouvrir             | Ensuite                                                                                              |
+| ------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| La page d'accueil ne s'affiche plus                     | `src/routes/index.tsx`               | `src/components/lumen/landing.tsx`, `src/lib/audit-store.ts`                                         |
+| Le formulaire URL ou les captures ne réagissent plus    | `src/components/lumen/landing.tsx`   | `src/components/lumen/dropzone.tsx`, `src/lib/compress-image.ts`                                     |
+| Le formulaire de contact ne transmet pas les messages   | `src/routes/designers.tsx`           | `src/lib/contact.ts`, `src/lib/admin.ts`                                                             |
+| Le backoffice ou sa connexion ne fonctionne pas         | `src/routes/admin.tsx`               | `src/lib/admin.ts`, `src/lib/run-audit.ts`, `migrations/0008_admin_workspace_settings.sql`           |
+| L'audit ne démarre pas ou échoue                        | `src/components/lumen/landing.tsx`   | `src/lib/run-audit.ts`, puis les variables d'environnement                                           |
+| L'écran de chargement est incorrect                     | `src/components/lumen/analyzing.tsx` | `src/lib/audit-store.ts`                                                                             |
+| Le rapport est vide ou mal présenté                     | `src/components/lumen/report.tsx`    | `src/lib/audit-types.ts`, `src/lib/run-audit.ts`                                                     |
+| Les scores ou les findings sont incohérents             | `src/lib/audit-types.ts`             | `src/lib/site-signals.ts`, `src/lib/run-audit.ts`                                                    |
+| Les couleurs, espacements ou animations sont incorrects | `src/styles.css`                     | le composant qui porte la classe CSS concernée                                                       |
+| Le thème ou le header ne fonctionne plus                | `src/components/theme-toggle.tsx`    | `src/components/lumen/header.tsx`, `src/routes/admin.tsx`, `src/styles.css`, `src/routes/__root.tsx` |
+| Le compte ou l'historique ne s'ouvre pas                | `src/routes/compte.tsx`              | `src/routes/historique.tsx`, `src/lib/auth/use-current-user.ts`                                      |
+| Une préférence utilisateur ne s'enregistre pas          | `src/routes/parametres.tsx`          | `src/components/lumen/header.tsx`, `src/styles.css`                                                  |
+| La navigation entre pages est cassée                    | `src/routes/`                        | `src/routeTree.gen.ts`, `src/router.tsx`                                                             |
+| La connexion ou la session est cassée                   | `src/lib/auth/client.ts`             | `src/lib/auth/provider.tsx`, `src/lib/auth/server.ts`, `src/lib/auth/verify.server.ts`               |
+| Les données ne se sauvegardent plus                     | `src/lib/db.ts`                      | `src/lib/app-data/`, `migrations/`                                                                   |
 
 ## Architecture en une phrase
 

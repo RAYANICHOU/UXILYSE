@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { getContactFormEnabled } from "@/lib/admin-workspace-settings";
 import { getSql } from "@/lib/db";
 
 const ContactRequestSchema = z.object({
@@ -8,20 +9,27 @@ const ContactRequestSchema = z.object({
   message: z.string().trim().min(10).max(3000),
 });
 
-export const CONTACT_FORM_UNDER_MAINTENANCE = false;
+export const getContactFormStatus = createServerFn({ method: "GET" }).handler(async () => {
+  const { assertSameSiteRequest } = await import("./auth/isolation.server");
+  assertSameSiteRequest();
+  const { setResponseHeader } = await import("@tanstack/react-start/server");
+  setResponseHeader("Cache-Control", "private, no-store");
+  const sql = await getSql();
+  return { enabled: await getContactFormEnabled(sql.query) };
+});
 
 export const createContactRequest = createServerFn({ method: "POST" })
   .validator((input: unknown) => ContactRequestSchema.parse(input))
   .handler(async ({ data }) => {
-    if (CONTACT_FORM_UNDER_MAINTENANCE) {
-      throw new Error("Le formulaire de contact est temporairement en maintenance.");
-    }
-
     const { assertSameSiteRequest } = await import("./auth/isolation.server");
     assertSameSiteRequest();
 
-    const id = crypto.randomUUID();
     const sql = await getSql();
+    if (!(await getContactFormEnabled(sql.query))) {
+      throw new Error("Le formulaire de contact est temporairement en maintenance.");
+    }
+
+    const id = crypto.randomUUID();
     await sql`
       insert into contact_requests (id, name, email, message)
       values (${id}, ${data.name}, ${data.email}, ${data.message})
