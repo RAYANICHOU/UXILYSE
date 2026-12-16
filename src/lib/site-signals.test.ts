@@ -7,6 +7,7 @@ describe("selectAuditPageUrls", () => {
     const homepage = {
       url: "https://example.com/",
       title: "Example",
+      documentTitle: "Example",
       description: "",
       lang: "fr",
       viewport: "",
@@ -26,6 +27,7 @@ describe("selectAuditPageUrls", () => {
         "https://other.example.com/pricing",
         "https://example.com/assets/brand.svg",
       ],
+      objectiveFacts: [],
     };
 
     assert.deepEqual(selectAuditPageUrls(homepage), [
@@ -44,6 +46,7 @@ describe("selectAuditPageUrls", () => {
     const homepage = {
       url: "https://example.com/",
       title: "Example",
+      documentTitle: "Example",
       description: "",
       lang: "fr",
       viewport: "",
@@ -59,6 +62,7 @@ describe("selectAuditPageUrls", () => {
         "https://example.com/blog/article-2",
         "https://example.com/blog/article-3",
       ],
+      objectiveFacts: [],
     };
 
     assert.deepEqual(selectAuditPageUrls(homepage), homepage.internalLinks);
@@ -78,10 +82,43 @@ describe("selectAuditPageUrls", () => {
   });
 
   it("extracts up to 500 distinct same-origin links from a page", () => {
-    const links = Array.from({ length: 550 }, (_, index) => `<a href="/page-${index}">Page</a>`)
-      .join("");
+    const links = Array.from(
+      { length: 550 },
+      (_, index) => `<a href="/page-${index}">Page</a>`,
+    ).join("");
     const signals = extractSignals(`<html><body>${links}</body></html>`, "https://example.com/");
 
     assert.equal(signals.internalLinks.length, 500);
+  });
+
+  it("extracts objective page, image, link, and form-label facts", () => {
+    const signals = extractSignals(
+      `<html lang="fr"><head>
+        <title>Offre Exemple</title>
+        <meta name="description" content="Découvrez notre offre">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+      </head><body>
+        <h1>Une offre simple</h1>
+        <img src="/hero.jpg"><img src="/decorative.svg" alt=""><img data-alt="not an alt attribute">
+        <a href="/plans?utm_source=nav"><svg></svg></a>
+        <a href="/contact" aria-label="Nous contacter"></a>
+        <label for="email">E-mail</label><input id="email" type="email">
+        <textarea name="message"></textarea>
+      </body></html>`,
+      "https://example.com/",
+    );
+
+    assert.equal(signals.documentTitle, "Offre Exemple");
+    assert.equal(signals.description, "Découvrez notre offre");
+    assert.equal(signals.viewport, "width=device-width, initial-scale=1");
+    assert.ok(signals.objectiveFacts.includes("Titres principaux (h1) détectés: 1"));
+    assert.ok(signals.objectiveFacts.some((fact) => fact.includes('lien sans nom vers "/plans"')));
+    assert.ok(
+      signals.objectiveFacts.some((fact) =>
+        fact.includes('sans libellé détecté: 1 (textarea[name="message"])'),
+      ),
+    );
+    assert.ok(signals.objectiveFacts.some((fact) => fact.includes("texte alternatif absent: 2")));
+    assert.ok(signals.objectiveFacts.some((fact) => fact.includes("texte alternatif vide: 1")));
   });
 });

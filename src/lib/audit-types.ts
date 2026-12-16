@@ -17,6 +17,13 @@ export const SCORE_KEYS = [
 export type ScoreKey = (typeof SCORE_KEYS)[number];
 
 export type FindingSeverity = "critical" | "major" | "minor" | "praise";
+export type FindingConfidence = "high" | "medium" | "low";
+
+export type FindingEvidence = {
+  source: "page_text" | "objective_fact" | "screenshot";
+  reference: string;
+  excerpt: string;
+};
 
 export const FINDING_CATEGORIES = [
   "Proposition de valeur",
@@ -36,6 +43,8 @@ export type AuditScores = Record<ScoreKey, number>;
 /** Rich finding structure for expert-level feedback */
 export type AuditFinding = {
   severity: FindingSeverity;
+  confidence: FindingConfidence;
+  evidence: FindingEvidence[];
   category: FindingCategory | string;
   title: string;
   /** Zone précise dans l'interface (section + élément exact), surtout pour les retours IA. */
@@ -64,6 +73,7 @@ export type AuditReport = {
   scores: AuditScores;
   strengths: string[];
   findings: AuditFinding[];
+  nonVerified: string[];
   quickWins: string[];
   source?: AuditSource;
 };

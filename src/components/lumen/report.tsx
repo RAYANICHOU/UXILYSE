@@ -29,6 +29,18 @@ const SEVERITY_ORDER: Record<FindingSeverity, number> = {
   praise: 3,
 };
 
+const CONFIDENCE_LABELS = {
+  high: "Confiance élevée",
+  medium: "Confiance moyenne",
+  low: "Confiance faible",
+} as const;
+
+const EVIDENCE_SOURCE_LABELS = {
+  page_text: "Extrait de page",
+  objective_fact: "Fait mesuré",
+  screenshot: "Capture",
+} as const;
+
 function normalizeDisplayedCategory(category: string) {
   const normalized = category.trim().toLowerCase();
   if (normalized === "ux/ui" || normalized === "ux") return "UX / Usability";
@@ -72,10 +84,12 @@ function toClipboardContent(url: string | undefined, report: AuditReport) {
       title: "Constats",
       headers: [
         "Sévérité",
+        "Confiance",
         "Catégorie",
         "Constat",
         "Emplacement",
         "Problème",
+        "Preuve",
         "Observation",
         "Pourquoi",
         "Impact",
@@ -85,10 +99,17 @@ function toClipboardContent(url: string | undefined, report: AuditReport) {
       rows: [
         ...report.findings.map((item) => [
           SEVERITY_LABELS[item.severity],
+          item.confidence ? CONFIDENCE_LABELS[item.confidence] : "",
           normalizeDisplayedCategory(item.category),
           item.title,
           item.location ?? "",
           item.problem,
+          (item.evidence ?? [])
+            .map(
+              (evidence) =>
+                `${EVIDENCE_SOURCE_LABELS[evidence.source]} · ${evidence.reference} · ${evidence.excerpt}`,
+            )
+            .join(" / "),
           item.observation,
           item.why,
           item.impact,
@@ -108,6 +129,13 @@ function toClipboardContent(url: string | undefined, report: AuditReport) {
       title: "Points forts",
       headers: ["Point fort"],
       rows: report.strengths.map((item) => [item]),
+    });
+  }
+  if ((report.nonVerified ?? []).length > 0) {
+    sections.push({
+      title: "Non vérifié",
+      headers: ["Élément"],
+      rows: report.nonVerified.map((item) => [item]),
     });
   }
   const metadata = [
@@ -165,6 +193,11 @@ const FindingCard = memo(function FindingCard({
             >
               {SEVERITY_LABELS[finding.severity]}
             </span>
+            {finding.confidence ? (
+              <span className="rounded-full bg-wash px-2.5 py-1 text-xs font-medium text-muted">
+                {CONFIDENCE_LABELS[finding.confidence]}
+              </span>
+            ) : null}
             <span className="text-caption text-subtle">{finding.category}</span>
           </div>
           <h3 className="mt-3 text-title font-medium tracking-tight text-ink">{finding.title}</h3>
@@ -178,6 +211,25 @@ const FindingCard = memo(function FindingCard({
 
           {finding.problem ? (
             <p className="mt-3 text-sm leading-relaxed text-muted">{finding.problem}</p>
+          ) : null}
+
+          {(finding.evidence ?? []).length > 0 ? (
+            <div className="mt-3 rounded-lg bg-wash/55 px-4 py-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-subtle">Preuve</p>
+              <ul className="mt-1 space-y-2">
+                {(finding.evidence ?? []).map((evidence, evidenceIndex) => (
+                  <li
+                    key={`${evidence.reference}-${evidenceIndex}`}
+                    className="text-sm leading-relaxed text-muted"
+                  >
+                    <span className="font-medium text-ink">
+                      {EVIDENCE_SOURCE_LABELS[evidence.source]} · {evidence.reference}
+                    </span>
+                    <span className="block">{evidence.excerpt}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
 
           {finding.recommendation ? (
@@ -367,6 +419,9 @@ export function Report() {
                         <span className={`pdf-severity pdf-severity-${finding.severity}`}>
                           {SEVERITY_LABELS[finding.severity]}
                         </span>
+                        {finding.confidence ? (
+                          <span>{CONFIDENCE_LABELS[finding.confidence]}</span>
+                        ) : null}
                         <span>{finding.category}</span>
                       </p>
                       <h3>{finding.title}</h3>
@@ -399,6 +454,15 @@ export function Report() {
                           {finding.impact}
                         </p>
                       ) : null}
+                      {(finding.evidence ?? []).map((evidence, evidenceIndex) => (
+                        <p key={`${evidence.reference}-${evidenceIndex}`}>
+                          <strong>
+                            Preuve · {EVIDENCE_SOURCE_LABELS[evidence.source]} ·{" "}
+                            {evidence.reference}
+                          </strong>
+                          {evidence.excerpt}
+                        </p>
+                      ))}
                     </div>
                     <div className="pdf-recommendation">
                       {finding.recommendation ? (
@@ -422,6 +486,20 @@ export function Report() {
             <p>Aucun constat UX/UI fiable n’a été généré pour cette analyse.</p>
           )}
         </section>
+
+        {(report.nonVerified ?? []).length > 0 ? (
+          <section className="pdf-strengths">
+            <div className="pdf-section-heading">
+              <p className="pdf-eyebrow">Limites de l’analyse</p>
+              <h2>Non vérifié</h2>
+            </div>
+            <ul>
+              {report.nonVerified.map((item, index) => (
+                <li key={`${item}-${index}`}>{item}</li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         {report.quickWins.length > 0 ? (
           <section className="pdf-actions">
@@ -612,6 +690,30 @@ export function Report() {
           </p>
         ) : null}
       </section>
+
+      {(report.nonVerified ?? []).length > 0 ? (
+        <section
+          className="mt-8 rounded-xl border border-line/70 bg-surface p-5 shadow-border"
+          aria-labelledby="non-verified-heading"
+        >
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
+            Limites de l’analyse
+          </p>
+          <h2
+            id="non-verified-heading"
+            className="mt-1 text-lg font-medium tracking-tight text-ink"
+          >
+            Non vérifié
+          </h2>
+          <ul className="mt-3 space-y-2">
+            {report.nonVerified.map((item, index) => (
+              <li key={`${item}-${index}`} className="text-sm leading-relaxed text-muted">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {report.strengths.length > 0 ? (
         <details className="group mt-8 overflow-hidden rounded-xl border border-line/70 bg-surface">

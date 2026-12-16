@@ -10,6 +10,11 @@ import {
   type SiteAudit,
 } from "@/lib/audit-types";
 import {
+  collectNonVerified,
+  validateFindingEvidence,
+  type AuditEvidenceSources,
+} from "@/lib/audit-evidence";
+import {
   extractSignals,
   formatSignals,
   inferSiteType,
@@ -76,6 +81,28 @@ const AUDIT_JSON_SCHEMA = {
               type: "string",
               enum: ["critical", "major", "minor"],
             },
+            confidence: {
+              type: "string",
+              enum: ["high", "medium", "low"],
+            },
+            evidence: {
+              type: "array",
+              minItems: 1,
+              maxItems: 3,
+              items: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  source: {
+                    type: "string",
+                    enum: ["page_text", "objective_fact", "screenshot"],
+                  },
+                  reference: { type: "string" },
+                  excerpt: { type: "string" },
+                },
+                required: ["source", "reference", "excerpt"],
+              },
+            },
             category: {
               type: "string",
               enum: [
@@ -100,6 +127,8 @@ const AUDIT_JSON_SCHEMA = {
           },
           required: [
             "severity",
+            "confidence",
+            "evidence",
             "category",
             "title",
             "location",
@@ -112,6 +141,7 @@ const AUDIT_JSON_SCHEMA = {
           ],
         },
       },
+      nonVerified: { type: "array", items: { type: "string" } },
       quickWins: { type: "array", minItems: 3, maxItems: 3, items: { type: "string" } },
     },
     required: [
@@ -122,6 +152,7 @@ const AUDIT_JSON_SCHEMA = {
       "scores",
       "strengths",
       "findings",
+      "nonVerified",
       "quickWins",
     ],
   },
@@ -416,7 +447,11 @@ Règles absolues :
 - Évalue les éléments pertinents pour ce type de site : achat et livraison pour un e-commerce, découverte et comparaison d'offres pour une marketplace, activation et compréhension des fonctionnalités pour un SaaS ou une application, lecture et navigation éditoriale pour un média, mise en valeur des projets et contact pour un portfolio, accès aux informations et démarches pour un site institutionnel, prise de contact ou réservation pour un site de services.
 - Ne pénalise jamais l'absence d'un élément qui n'est pas attendu pour le type de site (par exemple, pas d'avis clients obligatoires sur un portfolio, pas de panier sur un site éditorial). La preuve sociale et la densité de contenu ne sont pertinentes que si elles aident réellement l'utilisateur à atteindre l'objectif du site.
 - INTERDIT de parler de code, HTML, balises, meta, viewport, h1, alt, DOM, SEO technique, SERP. Aucun terme développeur.
-- Cite des preuves visuelles concrètes (emplacement à l'écran, contraste perçu, lisibilité, densité, labels visibles, rythme, parcours).
+- Chaque finding exige 1 à 3 preuves dans "evidence", avec "source", "reference" et "excerpt". Pour "page_text", cite mot pour mot une phrase présente dans le contenu de la page et référence son URL exacte. Pour "objective_fact", copie mot pour mot un fait calculé côté serveur et référence son URL exacte. Pour "screenshot", référence exactement une capture nommée capture-1, capture-2, etc., et décris un détail réellement visible.
+- Ne produis jamais un finding sans preuve vérifiable. Si un élément ne peut pas être observé à partir du texte, des faits calculés ou des captures fournis, ne l'affirme pas et ajoute-le à "nonVerified".
+- Ajoute une "confidence" par finding : "high" pour une preuve directe et non ambiguë, "medium" pour une preuve visible nécessitant une interprétation, "low" pour une indication indirecte mais réellement étayée.
+- Cite des preuves concrètes (emplacement à l'écran, texte exact, fait calculé ou détail de capture).
+- Les "Faits HTML calculés côté serveur" sont des mesures objectives, pas des conclusions. Ne les transforme pas en problèmes UX sans interprétation et preuve correspondante.
 - Chaque finding remplit un champ "location" : la zone précise dans l'interface (hero, header, navigation, grille tarifaire, footer, formulaire, liste, popup…) ET l'élément exact (bouton « X », champ « Y », lien « Z », image, carte, tableau…). Interdit les localisations vagues (« une partie de la page », « quelque part ») : le constat doit être retrouvable à la lecture de l'écran.
 - Chaque finding = problème vécu par l'utilisateur + observation visible + pourquoi c'est gênant + impact usage/business + recommandation design concrète + amélioration proposée en langage produit. Chaque champ tient en une phrase courte, sans répéter la même information (20 mots maximum par champ).
 - Chaque finding utilise une category parmi : "Proposition de valeur", "Hiérarchie visuelle", "Charge cognitive", "Guidage utilisateur", "Preuve sociale", "Accessibilité visuelle", "Engagement émotionnel", "Densité et richesse du contenu". Couvre autant de dimensions que pertinent, sans forcer.
@@ -433,7 +468,7 @@ type ContentPart =
   | { type: "text"; text: string }
   | { type: "image_url"; image_url: { url: string; detail: "high" } };
 
-function sanitizeReport(raw: unknown): AuditReport {
+function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): AuditReport {
   const data = (raw ?? {}) as Record<string, unknown>;
   const scoresRaw = (data.scores ?? {}) as Record<string, unknown>;
   const scores = {} as AuditScores;
@@ -444,26 +479,35 @@ function sanitizeReport(raw: unknown): AuditReport {
   const findings = Array.isArray(data.findings)
     ? data.findings
         .slice(0, 5)
-        .map((item): AuditFinding => {
+        .flatMap((item): AuditFinding[] => {
           const row = (item ?? {}) as Record<string, unknown>;
           const severity = ["critical", "major", "minor", "praise"].includes(String(row.severity))
             ? (row.severity as FindingSeverity)
             : "minor";
+          const confidence = ["high", "medium", "low"].includes(String(row.confidence))
+            ? (row.confidence as AuditFinding["confidence"])
+            : null;
+          const evidence = validateFindingEvidence(row.evidence, evidenceSources);
+          if (!confidence || evidence.length === 0) return [];
           // Rétro-compat : ancien champ `detail` -> `problem` si les champs riches manquent.
           const legacyDetail = str(row.detail, 800);
           const problem = str(row.problem, 500) || legacyDetail.slice(0, 500);
-          return {
-            severity,
-            category: str(row.category ?? "Interface", 40) || "Interface",
-            title: str(row.title ?? "Observation", 140) || "Observation",
-            location: str(row.location, 200),
-            problem,
-            observation: str(row.observation, 800),
-            why: str(row.why, 500),
-            impact: str(row.impact, 500),
-            recommendation: str(row.recommendation, 500),
-            improvement: str(row.improvement, 500) || str(row.recommendation, 500),
-          };
+          return [
+            {
+              confidence,
+              evidence,
+              severity,
+              category: str(row.category ?? "Interface", 40) || "Interface",
+              title: str(row.title ?? "Observation", 140) || "Observation",
+              location: str(row.location, 200),
+              problem,
+              observation: str(row.observation, 800),
+              why: str(row.why, 500),
+              impact: str(row.impact, 500),
+              recommendation: str(row.recommendation, 500),
+              improvement: str(row.improvement, 500) || str(row.recommendation, 500),
+            },
+          ];
         })
         .filter((finding) => finding.severity !== "praise")
     : [];
@@ -476,6 +520,7 @@ function sanitizeReport(raw: unknown): AuditReport {
     scores,
     strengths: takeNonEmptyStrings(data.strengths, 6, 240),
     findings,
+    nonVerified: collectNonVerified(data.nonVerified, evidenceSources.pages.length > 0),
     quickWins: takeNonEmptyStrings(data.quickWins, 6, 240),
     source: "ai",
   };
@@ -508,7 +553,10 @@ export type RunAuditResult =
       error: string;
     };
 
-async function askOpenRouter(content: ContentPart[]): Promise<AuditReport> {
+async function askOpenRouter(
+  content: ContentPart[],
+  evidenceSources: AuditEvidenceSources,
+): Promise<AuditReport> {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   const model = "nvidia/nemotron-3.5-super-vl:free";
   if (!apiKey) {
@@ -670,7 +718,7 @@ async function askOpenRouter(content: ContentPart[]): Promise<AuditReport> {
     if (!raw || typeof raw !== "object") {
       throw new Error("Le moteur IA a renvoyé un rapport invalide. Relancez l'audit.");
     }
-    const report = sanitizeReport(raw);
+    const report = sanitizeReport(raw, evidenceSources);
     if (
       !report.productName.trim() ||
       !report.summary.trim() ||
@@ -923,14 +971,23 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
           : "Ce site est introuvable ou ne répond pas. Vérifiez l'URL, par exemple https://www.monsite.com.",
     };
   }
+
   const visionImages: AuditImageInput[] = [];
+  const visionCaptures: { id: string; description: string }[] = [];
   for (const pageCapture of pageCaptures) {
     if (visionImages.length >= 2) break;
+    const id = `capture-${visionImages.length + 1}`;
     visionImages.push(pageCapture.image);
+    visionCaptures.push({
+      id,
+      description: `capture automatique de ${new URL(pageCapture.url).pathname || "/"}`,
+    });
   }
-  for (const image of data.images) {
+  for (const [index, image] of data.images.entries()) {
     if (visionImages.length >= 5) break;
+    const id = `capture-${visionImages.length + 1}`;
     visionImages.push(image);
+    visionCaptures.push({ id, description: `capture fournie ${index + 1}` });
   }
 
   if (parsedUrl && pages.length === 0 && visionImages.length === 0) {
@@ -968,11 +1025,10 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
     signals
       ? `Type de site estimé à partir de la page d'accueil : ${inferSiteType(signals)}. Vérifie cette hypothèse avec les autres pages et visuels, puis adapte les critères à l'objectif et au parcours réels de ce type de site. Pour chaque constat, indique dans "location" le chemin précis de la page concernée (ex. /tarifs · tableau des offres). Si le problème est commun à plusieurs pages, précise-le.`
       : null,
-    pageCaptures.length
-      ? `Captures automatiques dans l'ordre des images : ${pageCaptures
-          .slice(0, 2)
-          .map((item, index) => `image ${index + 1} = ${new URL(item.url).pathname || "/"}`)
-          .join(" ; ")}. Chaque capture correspond à la page nommée.`
+    visionCaptures.length
+      ? `Références exactes des captures jointes, dans l'ordre des images : ${visionCaptures
+          .map(({ id, description }) => `${id} = ${description}`)
+          .join(" ; ")}.`
       : parsedUrl
         ? "Aucune capture automatique n'a pu être obtenue."
         : null,
@@ -998,7 +1054,10 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
   let report: AuditReport;
   const generationStartedAt = performance.now();
   try {
-    report = await askOpenRouter(content);
+    report = await askOpenRouter(content, {
+      pages,
+      captures: visionCaptures.map(({ id }) => id),
+    });
   } catch (error) {
     return {
       ok: false,

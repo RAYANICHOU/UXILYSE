@@ -1,6 +1,7 @@
 export type PageSignals = {
   url: string;
   title: string;
+  documentTitle: string;
   description: string;
   lang: string;
   viewport: string;
@@ -12,6 +13,7 @@ export type PageSignals = {
   textLength: number;
   textSample: string;
   internalLinks: string[];
+  objectiveFacts: string[];
 };
 
 export type SiteType =
@@ -26,6 +28,123 @@ export type SiteType =
   | "site de présentation";
 
 const MAX_INTERNAL_LINKS_PER_PAGE = 500;
+const MAX_OBJECTIVE_EXAMPLES = 12;
+
+function readAttribute(element: string, name: string): string | null {
+  const openingTag = element.match(/^<[^\s/>]+/)?.[0] ?? "";
+  const attributes = element.slice(openingTag.length).replace(/\/?>\s*$/, "");
+  const attributePattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+  for (const match of attributes.matchAll(attributePattern)) {
+    if (match[1]?.toLowerCase() === name.toLowerCase()) {
+      return (match[2] ?? match[3] ?? match[4] ?? "").trim();
+    }
+  }
+  return null;
+}
+
+function attributeValue(element: string, name: string): string {
+  return readAttribute(element, name) ?? "";
+}
+
+function plainText(value: string): string {
+  return value
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function describeElement(tag: string, attributes: string): string {
+  const id = attributeValue(attributes, "id");
+  const type = attributeValue(attributes, "type");
+  const name = attributeValue(attributes, "name");
+  return [
+    tag,
+    type ? `[type="${type}"]` : "",
+    id ? `#${id}` : "",
+    name ? `[name="${name}"]` : "",
+  ].join("");
+}
+
+function extractObjectiveFacts(
+  html: string,
+  documentTitle: string,
+  description: string,
+  viewport: string,
+  h1Count: number,
+  images: RegExpMatchArray[],
+): string[] {
+  const imageAlt = images.map((match) => attributeValue(match[0], "alt"));
+  const missingAlt = images.flatMap((match, index) =>
+    readAttribute(match[0], "alt") !== null ? [] : [`img #${index + 1}`],
+  );
+  const emptyAlt = images.flatMap((match, index) =>
+    readAttribute(match[0], "alt") === "" ? [`img #${index + 1}`] : [],
+  );
+  const allIds = new Set(
+    [...html.matchAll(/<[a-z][^>]*>/gi)]
+      .map((match) => attributeValue(match[0], "id"))
+      .filter(Boolean),
+  );
+
+  const emptyLinks = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].flatMap((match) => {
+    const attributes = match[1] ?? "";
+    const href = attributeValue(attributes, "href");
+    const content = match[2] ?? "";
+    const labelledBy = attributeValue(attributes, "aria-labelledby").split(/\s+/).filter(Boolean);
+    const hasName =
+      plainText(content).length > 0 ||
+      Boolean(
+        attributeValue(attributes, "aria-label") ||
+        attributeValue(attributes, "title") ||
+        (labelledBy.length > 0 && labelledBy.every((labelId) => allIds.has(labelId))) ||
+        [...content.matchAll(/<img\b[^>]*>/gi)].some((image) => attributeValue(image[0], "alt")),
+      );
+    const path = href.split(/[?#]/, 1)[0] || "/";
+    return href && !hasName ? [`lien sans nom vers "${path}"`] : [];
+  });
+
+  const explicitLabelIds = new Set(
+    [...html.matchAll(/<label\b[^>]*>/gi)]
+      .map((match) => attributeValue(match[0], "for"))
+      .filter(Boolean),
+  );
+  const labelsContainingControls = [...html.matchAll(/<label\b[^>]*>[\s\S]*?<\/label\s*>/gi)].map(
+    (match) => match[0],
+  );
+  const controls = [...html.matchAll(/<(input|select|textarea)\b[^>]*>/gi)].filter((match) => {
+    const type = attributeValue(match[0], "type").toLowerCase();
+    return !["hidden", "submit", "button", "reset", "image"].includes(type);
+  });
+  const unlabeledControls = controls.flatMap((control) => {
+    const tag = (control[1] ?? "").toLowerCase();
+    const attributes = control[0] ?? "";
+    const id = attributeValue(attributes, "id");
+    const labelledBy = attributeValue(attributes, "aria-labelledby").split(/\s+/).filter(Boolean);
+    const hasAccessibleLabel =
+      Boolean(attributeValue(attributes, "aria-label")) ||
+      (labelledBy.length > 0 && labelledBy.every((labelId) => allIds.has(labelId))) ||
+      (id && explicitLabelIds.has(id)) ||
+      labelsContainingControls.some((label) => label.includes(control[0] ?? ""));
+    return hasAccessibleLabel ? [] : [describeElement(tag, attributes)];
+  });
+
+  const examples = (values: string[]) =>
+    values.length ? values.slice(0, MAX_OBJECTIVE_EXAMPLES).join(", ") : "aucun";
+  return [
+    `Titre du document: ${documentTitle || "absent"}`,
+    `Description de page: ${description || "absente"}`,
+    `Configuration d’affichage mobile: ${viewport || "absente"}`,
+    `Titres principaux (h1) détectés: ${h1Count}`,
+    `Images: ${images.length}; texte alternatif absent: ${missingAlt.length} (${examples(missingAlt)}); texte alternatif vide: ${emptyAlt.length} (${examples(emptyAlt)})`,
+    `Liens sans nom accessible détecté: ${emptyLinks.length} (${examples(emptyLinks)})`,
+    `Champs de formulaire: ${controls.length}; sans libellé détecté: ${unlabeledControls.length} (${examples(unlabeledControls)})`,
+    `Textes alternatifs renseignés: ${imageAlt.filter(Boolean).length}`,
+  ];
+}
 
 export function inferSiteType(signals: PageSignals): SiteType {
   const content = [
@@ -75,6 +194,7 @@ export function formatSignals(signals: PageSignals) {
     signals.lang ? `Langue: ${signals.lang}` : null,
     `Titre: ${signals.title || "(absent)"}`,
     signals.description ? `Description: ${signals.description}` : null,
+    `Faits HTML calculés côté serveur (observations objectives, pas des conclusions UX):\n${signals.objectiveFacts.map((fact) => `- ${fact}`).join("\n")}`,
     signals.headings.length ? `Titres visibles : ${signals.headings.join(" · ")}` : null,
     `Images : ${signals.imageCount}`,
     signals.actions.length
@@ -156,14 +276,11 @@ export function extractSignals(html: string, url: string): PageSignals {
   };
 
   const headings = [...stripped.matchAll(/<(h[1-3])[^>]*>([\s\S]*?)<\/\1>/gi)].map((match) =>
-    (match[2] ?? "")
-      .replace(/<[^>]+>/g, "")
-      .replace(/\s+/g, " ")
-      .trim(),
+    plainText(match[2] ?? ""),
   );
   const h1Count = [...stripped.matchAll(/<h1\b/gi)].length;
   const images = [...stripped.matchAll(/<img\b[^>]*>/gi)];
-  const imageAltCount = images.filter((match) => /alt\s*=\s*["'][^"']+/i.test(match[0])).length;
+  const imageAltCount = images.filter((match) => attributeValue(match[0], "alt")).length;
   const actions = [...stripped.matchAll(/<(?:button|a)[^>]*>([\s\S]*?)<\/(?:button|a)>/gi)]
     .map((match) =>
       (match[1] ?? "")
@@ -178,6 +295,23 @@ export function extractSignals(html: string, url: string): PageSignals {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 5000);
+  const documentTitle = pick(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const description =
+    [...stripped.matchAll(/<meta\b[^>]*>/gi)]
+      .map((match) => match[0])
+      .find((tag) => attributeValue(tag, "name").toLowerCase() === "description")
+      ?.match(/(?:^|\s)content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i)
+      ?.slice(1)
+      .find(Boolean)
+      ?.trim() ?? "";
+  const viewport =
+    [...stripped.matchAll(/<meta\b[^>]*>/gi)]
+      .map((match) => match[0])
+      .find((tag) => attributeValue(tag, "name").toLowerCase() === "viewport")
+      ?.match(/(?:^|\s)content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i)
+      ?.slice(1)
+      .find(Boolean)
+      ?.trim() ?? "";
 
   const baseUrl = new URL(url);
   const internalLinks: string[] = [];
@@ -210,11 +344,11 @@ export function extractSignals(html: string, url: string): PageSignals {
   return {
     url,
     title:
-      pick(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) ||
-      pick(/<title[^>]*>([\s\S]*?)<\/title>/i),
-    description: pick(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i),
+      pick(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) || documentTitle,
+    documentTitle,
+    description,
     lang: pick(/<html[^>]+lang=["']([^"']+)["']/i),
-    viewport: pick(/<meta[^>]+name=["']viewport["'][^>]+content=["']([^"']+)["']/i),
+    viewport,
     headings: headings.filter(Boolean).slice(0, 16),
     h1Count,
     imageCount: images.length,
@@ -223,5 +357,13 @@ export function extractSignals(html: string, url: string): PageSignals {
     textLength: textSample.length,
     textSample,
     internalLinks,
+    objectiveFacts: extractObjectiveFacts(
+      stripped,
+      documentTitle,
+      description,
+      viewport,
+      h1Count,
+      images,
+    ),
   };
 }
