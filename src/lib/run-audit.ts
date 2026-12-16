@@ -14,6 +14,7 @@ import {
   validateFindingEvidence,
   type AuditEvidenceSources,
 } from "@/lib/audit-evidence";
+import { orderFindingsBySeverity, reconcileVerdict } from "@/lib/audit-report-quality";
 import {
   extractSignals,
   formatSignals,
@@ -455,6 +456,8 @@ Règles absolues :
 - Chaque finding remplit un champ "location" : la zone précise dans l'interface (hero, header, navigation, grille tarifaire, footer, formulaire, liste, popup…) ET l'élément exact (bouton « X », champ « Y », lien « Z », image, carte, tableau…). Interdit les localisations vagues (« une partie de la page », « quelque part ») : le constat doit être retrouvable à la lecture de l'écran.
 - Chaque finding = problème vécu par l'utilisateur + observation visible + pourquoi c'est gênant + impact usage/business + recommandation design concrète + amélioration proposée en langage produit. Chaque champ tient en une phrase courte, sans répéter la même information (20 mots maximum par champ).
 - Chaque finding utilise une category parmi : "Proposition de valeur", "Hiérarchie visuelle", "Charge cognitive", "Guidage utilisateur", "Preuve sociale", "Accessibilité visuelle", "Engagement émotionnel", "Densité et richesse du contenu". Couvre autant de dimensions que pertinent, sans forcer.
+- Gravité : "critical" uniquement si une tâche principale est bloquée pour la majorité des visiteurs ; "major" si le problème ralentit ou fait abandonner une partie des visiteurs ; "minor" pour un inconfort sans blocage. N'utilise jamais "critical" pour une gêne de confort.
+- Commence le verdict par le constat le plus grave et sa sévérité ; si plusieurs constats partagent cette sévérité, cite d'abord le plus déterminant.
 - Pas de conseils génériques (« améliorer l'accessibilité ») : chaque constat a un effet et une action design.
 - Sois juste : un produit soigné peut scorer haut ; un produit cassé doit être nommé comme tel.
 - Calibration du score global : 90+ exceptionnel, 75–89 professionnel solide, 60–74 utilisable avec lacunes, 40–59 problématique, <40 cassé.
@@ -511,15 +514,16 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
         })
         .filter((finding) => finding.severity !== "praise")
     : [];
+  const orderedFindings = orderFindingsBySeverity(findings);
 
   return {
     productName: String(data.productName ?? "Interface").slice(0, 80),
     score: clamp(Number(data.score ?? 0)),
-    verdict: String(data.verdict ?? "").slice(0, 240),
+    verdict: reconcileVerdict(String(data.verdict ?? "").slice(0, 240), orderedFindings),
     summary: String(data.summary ?? "").slice(0, 1200),
     scores,
     strengths: takeNonEmptyStrings(data.strengths, 6, 240),
-    findings,
+    findings: orderedFindings,
     nonVerified: collectNonVerified(data.nonVerified, evidenceSources.pages.length > 0),
     quickWins: takeNonEmptyStrings(data.quickWins, 6, 240),
     source: "ai",
