@@ -24,19 +24,13 @@ function ContactPage() {
     event.preventDefault();
     setSending(true);
     try {
-      const { notificationSent } = await createContactRequest({
+      await createContactRequest({
         data: { name: name.trim(), email: email.trim(), message: message.trim() },
       });
       setName("");
       setEmail("");
       setMessage("");
-      if (notificationSent) {
-        toast.success("Votre message a bien été envoyé.");
-      } else {
-        toast.warning(
-          "Votre message est enregistré dans notre espace de contact, mais l’alerte e-mail n’a pas été envoyée.",
-        );
-      }
+      toast.success("Votre message a bien été envoyé.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Impossible d'envoyer votre message.");
     } finally {

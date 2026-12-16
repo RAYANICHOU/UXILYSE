@@ -16,10 +16,10 @@ Tous les rapports d'audit sont générés par l'API OpenRouter avec le modèle g
 
 1. Copie `.env.example` vers `.env.local`.
 2. Crée une clé dans les [paramètres OpenRouter](https://openrouter.ai/settings/keys) et ajoute-la à `OPENROUTER_API_KEY` dans `.env.local`.
-3. Pour activer le formulaire, configure Resend, vérifie une adresse d'expédition, puis ajoute `RESEND_API_KEY` et `CONTACT_FROM_EMAIL` à `.env.local`.
+3. Le formulaire de contact n'envoie aucun e-mail : les demandes sont uniquement consultables dans l'espace admin (aucune clé Resend nécessaire).
 4. Relance `npm run dev` pour que le serveur charge les variables.
 
-La clé peut être écrite sous la forme `OPENROUTER_API_KEY=...` ou `export OPENROUTER_API_KEY="..."`. `.env.local` prévaut sur `.env`, et une variable déjà présente dans le processus prévaut sur ces fichiers. En production, configure `OPENROUTER_API_KEY` dans les variables d'environnement du fournisseur de déploiement puis redéploie. Pour activer le formulaire de contact, configure aussi `RESEND_API_KEY` et `CONTACT_FROM_EMAIL` (adresse expéditrice vérifiée dans Resend) côté serveur ; les demandes sont envoyées à `alexkouassi0@gmail.com` et conservées en base. Les limites des modèles gratuits peuvent évoluer ; consulte la [FAQ OpenRouter](https://openrouter.ai/docs/faq).
+La clé peut être écrite sous la forme `OPENROUTER_API_KEY=...` ou `export OPENROUTER_API_KEY="..."`. `.env.local` prévaut sur `.env`, et une variable déjà présente dans le processus prévaut sur ces fichiers. En production, configure `OPENROUTER_API_KEY` dans les variables d'environnement du fournisseur de déploiement puis redéploie. Le formulaire de contact n'envoie aucun e-mail : les demandes sont conservées en base et visibles dans l'admin. Les limites des modèles gratuits peuvent évoluer ; consulte la [FAQ OpenRouter](https://openrouter.ai/docs/faq).
 
 Les appels serveur d'audit et de formulaires refusent les requêtes navigateur cross-site. L'audit limite les captures à quatre images JPEG/PNG, avec un budget combiné de 2,1 Mo de données Base64 et une capture automatique de 2,5 Mo maximum, afin de rester sous les limites de payload des fonctions serverless. Ces contrôles ne limitent pas les appels automatisés directs : en production, configure une limite de débit Vercel pour protéger le quota OpenRouter. Les variables sensibles restent côté serveur.
 
@@ -37,7 +37,7 @@ Le tableau de bord liste les audits, leurs statuts, durées et rapports, ainsi q
 
 Les audits conservent leur URL sans paramètres ni fragment, le rapport et les métadonnées pendant 30 jours ; les captures envoyées ne sont jamais conservées. Vercel lance chaque jour à 03:00 UTC une purge des audits expirés, protégée par `CRON_SECRET` (à définir dans les variables serveur Vercel et, pour les tests locaux, dans `.env.local`). Pour limiter la charge, chaque exécution supprime au plus 10 000 lignes ; un éventuel retard est résorbé par les exécutions suivantes. Les messages existants suivent leur conservation actuelle en base. Les audits commencés avant cette fonctionnalité ne sont pas rétroactivement disponibles. En production, ajoute une limitation de tentatives de connexion au niveau du fournisseur ou du proxy.
 
-Le formulaire public `/designers` est temporairement en maintenance : il affiche un message et les envois sont bloqués côté serveur. Pour le réactiver, passe `CONTACT_FORM_UNDER_MAINTENANCE` à `false` dans `src/lib/contact.ts`. Lorsqu'il est actif, chaque demande est enregistrée dans `contact_requests`, affichée dans « Messages » → « Contacts » de l’admin, même si Resend ou sa configuration d’e-mail est indisponible.
+Le formulaire public `/designers` est temporairement en maintenance : il affiche un message et les envois sont bloqués côté serveur. Pour le réactiver, passe `CONTACT_FORM_UNDER_MAINTENANCE` à `false` dans `src/lib/contact.ts`. Lorsqu'il est actif, chaque demande est enregistrée dans `contact_requests`, affichée dans « Messages » → « Contacts » de l’admin. Aucun e-mail n'est envoyé.
 
 ## Export du rapport
 
@@ -49,7 +49,7 @@ Le bouton « Exporter en PDF » ouvre la boîte de dialogue d'impression du navi
 | ------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------- |
 | La page d'accueil ne s'affiche plus                     | `src/routes/index.tsx`               | `src/components/lumen/landing.tsx`, `src/lib/audit-store.ts`                           |
 | Le formulaire URL ou les captures ne réagissent plus    | `src/components/lumen/landing.tsx`   | `src/components/lumen/dropzone.tsx`, `src/lib/compress-image.ts`                       |
-| Le formulaire de contact ne transmet pas les messages   | `src/routes/designers.tsx`           | `src/lib/contact.ts`, `RESEND_API_KEY`, `CONTACT_FROM_EMAIL`                           |
+| Le formulaire de contact ne transmet pas les messages   | `src/routes/designers.tsx`           | `src/lib/contact.ts`, `src/lib/admin.ts`                           |
 | Le backoffice ou sa connexion ne fonctionne pas         | `src/routes/admin.tsx`               | `src/lib/admin.ts`, `src/lib/run-audit.ts`, `migrations/0006_admin_audit_requests.sql` |
 | L'audit ne démarre pas ou échoue                        | `src/components/lumen/landing.tsx`   | `src/lib/run-audit.ts`, puis les variables d'environnement                             |
 | L'écran de chargement est incorrect                     | `src/components/lumen/analyzing.tsx` | `src/lib/audit-store.ts`                                                               |

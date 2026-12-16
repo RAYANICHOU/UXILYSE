@@ -8,17 +8,7 @@ const ContactRequestSchema = z.object({
   message: z.string().trim().min(10).max(3000),
 });
 
-const CONTACT_EMAIL = "alexkouassi0@gmail.com";
-export const CONTACT_FORM_UNDER_MAINTENANCE = true;
-
-function escapeHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
+export const CONTACT_FORM_UNDER_MAINTENANCE = false;
 
 export const createContactRequest = createServerFn({ method: "POST" })
   .validator((input: unknown) => ContactRequestSchema.parse(input))
@@ -37,45 +27,6 @@ export const createContactRequest = createServerFn({ method: "POST" })
       values (${id}, ${data.name}, ${data.email}, ${data.message})
     `;
 
-    const apiKey = process.env.RESEND_API_KEY?.trim();
-    const from = process.env.CONTACT_FROM_EMAIL?.trim();
-    if (!apiKey || !from) {
-      console.error("[contact] Email notification is not configured");
-      return { id, notificationSent: false };
-    }
-
-    let response: Response;
-    try {
-      response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        signal: AbortSignal.timeout(10_000),
-        body: JSON.stringify({
-          from,
-          to: [CONTACT_EMAIL],
-          reply_to: data.email,
-          subject: `Nouveau message de contact — ${data.name}`,
-          text: `Nom : ${data.name}\nE-mail : ${data.email}\n\nMessage :\n${data.message}`,
-          html: `<p><strong>Nom :</strong> ${escapeHtml(data.name)}</p><p><strong>E-mail :</strong> ${escapeHtml(data.email)}</p><p><strong>Message :</strong></p><p style="white-space:pre-wrap">${escapeHtml(data.message)}</p>`,
-        }),
-      });
-    } catch (error) {
-      console.error("[contact] Email delivery failed", error);
-      return { id, notificationSent: false };
-    }
-
-    if (!response.ok) {
-      console.error("[contact] Resend API rejected email", { status: response.status });
-      try {
-        await response.body?.cancel();
-      } catch (error) {
-        console.warn("[contact] Failed to close rejected email response", error);
-      }
-      return { id, notificationSent: false };
-    }
-
-    return { id, notificationSent: true };
+    // Aucun e-mail n'est envoyé : les demandes sont consultables uniquement dans l'espace admin.
+    return { id };
   });
