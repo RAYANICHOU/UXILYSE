@@ -39,6 +39,8 @@ const MAX_CONCURRENT_PAGE_FETCHES = 6;
 const MAX_SCREENSHOT_BYTES = 2_500_000;
 const USER_AUDIT_UNAVAILABLE_MESSAGE =
   "L’analyse est temporairement indisponible. Réessayez dans quelques instants.";
+const USER_AUDIT_KEY_REJECTED_MESSAGE =
+  "La clé OpenRouter configurée est refusée. Vérifiez ou remplacez OPENROUTER_API_KEY dans les variables serveur, puis redémarrez ou redéployez l’application.";
 
 const AUDIT_JSON_SCHEMA = {
   name: "ux_ui_audit",
@@ -843,7 +845,8 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
     return {
       ok: false,
       errorKind: "unavailable",
-      error: USER_AUDIT_UNAVAILABLE_MESSAGE,
+      error:
+        "Le moteur d’audit n’est pas configuré. Ajoutez une clé OpenRouter active dans OPENROUTER_API_KEY côté serveur.",
     };
   }
 
@@ -1083,7 +1086,10 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
     return {
       ok: false,
       errorKind: "unavailable",
-      error: USER_AUDIT_UNAVAILABLE_MESSAGE,
+      error:
+        error instanceof Error && error.message.startsWith("OpenRouter a rejeté la clé.")
+          ? USER_AUDIT_KEY_REJECTED_MESSAGE
+          : USER_AUDIT_UNAVAILABLE_MESSAGE,
     };
   } finally {
     console.info("[lumen] audit generation timing", {

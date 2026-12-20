@@ -836,7 +836,7 @@ function AdminPage() {
                               label="Moteur d’audit"
                               value={
                                 adminSettings.openRouterConfigured
-                                  ? "OpenRouter configuré"
+                                  ? "Clé OpenRouter détectée"
                                   : "Clé OpenRouter manquante"
                               }
                               positive={adminSettings.openRouterConfigured}
