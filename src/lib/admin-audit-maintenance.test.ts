@@ -19,7 +19,10 @@ async function createAuditDatabase() {
     create table audit_requests (
       id text primary key,
       created_at timestamptz not null,
-      status text not null default 'succeeded'
+      status text not null default 'succeeded',
+      product_name text,
+      url text,
+      error_kind text
     )
   `);
   const query: AdminAuditQuery = async <T = Record<string, unknown>>(
@@ -44,7 +47,7 @@ test("deletes every audit within an inclusive calendar-day range", async () => {
   const { db, query } = await createAuditDatabase();
   try {
     await db.exec(`
-      insert into audit_requests values
+      insert into audit_requests (id, created_at) values
         ('before', '2023-12-31T22:59:59Z'),
         ('start', '2023-12-31T23:00:00Z'),
         ('end', '2024-01-01T22:59:59Z'),
@@ -65,16 +68,16 @@ test("deletes every audit within an inclusive calendar-day range", async () => {
   }
 });
 
-test("audit date filters accept explicit dates and empty bounds", async () => {
+test("audit dashboard query handles dates, search, and pagination without ambiguous params", async () => {
   const { db, query } = await createAuditDatabase();
   try {
     await db.exec(`
-      insert into audit_requests (id, created_at) values
-        ('before', '2023-12-31T22:59:59Z'),
-        ('inside', '2024-01-01T12:00:00Z'),
-        ('after', '2024-01-01T23:00:00Z')
+      insert into audit_requests (id, created_at, product_name, url) values
+        ('before', '2023-12-31T22:59:59Z', 'Before', 'https://before.example'),
+        ('inside', '2024-01-01T12:00:00Z', 'Inside', 'https://inside.example'),
+        ('after', '2024-01-01T23:00:00Z', 'After', 'https://after.example')
     `);
-    const dateFilter = `select id from audit_requests
+    const dashboardQuery = `select id from audit_requests
       where ($1::text = 'all' or status = $2::text)
         and ($3::text = '' or created_at >= (
           nullif($4::text, '')::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}'
@@ -83,16 +86,45 @@ test("audit date filters accept explicit dates and empty bounds", async () => {
           (nullif($6::text, '')::date + interval '1 day')
           at time zone '${AUDIT_DATE_TIME_ZONE}'
         ))
-      order by id`;
-    const filtered = await query<{ id: string }>(dateFilter, [
+        and (
+          $7::text = ''
+          or position($8 in lower(coalesce(product_name, ''))) > 0
+          or position($9 in lower(coalesce(url, ''))) > 0
+          or position($10 in lower(coalesce(error_kind, ''))) > 0
+          or position($11 in lower(coalesce(id, ''))) > 0
+        )
+      order by created_at desc, id desc
+      limit $12 offset $13`;
+    const filtered = await query<{ id: string }>(dashboardQuery, [
       "all",
       "all",
       "2024-01-01",
       "2024-01-01",
       "2024-01-01",
       "2024-01-01",
+      "",
+      "",
+      "",
+      "",
+      "",
+      50,
+      0,
     ]);
-    const unfiltered = await query<{ id: string }>(dateFilter, ["all", "all", "", "", "", ""]);
+    const unfiltered = await query<{ id: string }>(dashboardQuery, [
+      "all",
+      "all",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      50,
+      0,
+    ]);
 
     assert.deepEqual(
       filtered.map((row) => row.id),
@@ -100,7 +132,7 @@ test("audit date filters accept explicit dates and empty bounds", async () => {
     );
     assert.deepEqual(
       unfiltered.map((row) => row.id),
-      ["after", "before", "inside"],
+      ["after", "inside", "before"],
     );
   } finally {
     await db.close();
@@ -146,7 +178,7 @@ test(`prunes audits older than ${AUDIT_RETENTION_DAYS} days in bounded batches`,
   const { db, query } = await createAuditDatabase();
   try {
     await db.exec(`
-      insert into audit_requests values
+      insert into audit_requests (id, created_at) values
         ('expired', current_timestamp - interval '31 days'),
         ('retained', current_timestamp - interval '29 days')
     `);
