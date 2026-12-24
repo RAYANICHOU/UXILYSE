@@ -94,6 +94,13 @@ export type AdminMessageItem = {
 export type AdminSalesStatus = "new" | "contacted" | "qualified" | "won" | "lost";
 
 export type AdminDashboardData = {
+  counts: {
+    audits: number;
+    successfulAudits: number;
+    pendingAudits: number;
+    failedAudits: number;
+    messages: number;
+  };
   section: "audits" | "messages";
   offset: number;
   pageSize: number;
@@ -390,27 +397,46 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
     setResponseHeader("Cache-Control", "private, no-store");
     const sql = await getSql();
 
+    const [counts] = await sql<{
+      audits: number;
+      successful_audits: number;
+      pending_audits: number;
+      failed_audits: number;
+      messages: number;
+    }>`
+      select
+        (select count(*)::int from audit_requests) as audits,
+        (select count(*)::int from audit_requests where status = 'succeeded') as successful_audits,
+        (select count(*)::int from audit_requests where status = 'pending') as pending_audits,
+        (select count(*)::int from audit_requests where status = 'failed') as failed_audits,
+        (
+          (select count(*) from contact_requests) +
+          (select count(*) from designer_contact_requests)
+        )::int as messages
+    `;
+
     if (data.section === "audits") {
       const search = data.search.toLocaleLowerCase("fr-FR");
       const [total] = await sql<{ total: number }>`
         select count(*)::int as total
         from audit_requests
-        where (${data.auditStatus} = 'all' or status = ${data.auditStatus})
+        where (${data.auditStatus}::text = 'all' or status = ${data.auditStatus}::text)
           and (
-            ${data.auditFrom} = ''
+            ${data.auditFrom}::text = ''
             or created_at >= (
-              nullif(${data.auditFrom}, '')::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}'
-            )
-          )
-          and (
-            ${data.auditTo} = ''
-            or created_at < (
-              (nullif(${data.auditTo}, '')::date + interval '1 day')
+              nullif(${data.auditFrom}::text, '')::date::timestamp
               at time zone '${AUDIT_DATE_TIME_ZONE}'
             )
           )
           and (
-            ${search} = ''
+            ${data.auditTo}::text = ''
+            or created_at < (
+              (nullif(${data.auditTo}::text, '')::date + interval '1 day')
+              at time zone '${AUDIT_DATE_TIME_ZONE}'
+            )
+          )
+          and (
+            ${search}::text = ''
             or position(${search} in lower(coalesce(product_name, ''))) > 0
             or position(${search} in lower(coalesce(url, ''))) > 0
             or position(${search} in lower(coalesce(error_kind, ''))) > 0
@@ -421,15 +447,16 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         select count(*)::int as total
         from audit_requests
         where (
-            ${data.auditFrom} = ''
+            ${data.auditFrom}::text = ''
             or created_at >= (
-              nullif(${data.auditFrom}, '')::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}'
+              nullif(${data.auditFrom}::text, '')::date::timestamp
+              at time zone '${AUDIT_DATE_TIME_ZONE}'
             )
           )
           and (
-            ${data.auditTo} = ''
+            ${data.auditTo}::text = ''
             or created_at < (
-              (nullif(${data.auditTo}, '')::date + interval '1 day')
+              (nullif(${data.auditTo}::text, '')::date + interval '1 day')
               at time zone '${AUDIT_DATE_TIME_ZONE}'
             )
           )
@@ -451,22 +478,23 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         select id, url, image_count, status, duration_ms, score, product_name, report, site,
           error_kind, error_message, created_at::text
         from audit_requests
-        where (${data.auditStatus} = 'all' or status = ${data.auditStatus})
+        where (${data.auditStatus}::text = 'all' or status = ${data.auditStatus}::text)
           and (
-            ${data.auditFrom} = ''
+            ${data.auditFrom}::text = ''
             or created_at >= (
-              nullif(${data.auditFrom}, '')::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}'
-            )
-          )
-          and (
-            ${data.auditTo} = ''
-            or created_at < (
-              (nullif(${data.auditTo}, '')::date + interval '1 day')
+              nullif(${data.auditFrom}::text, '')::date::timestamp
               at time zone '${AUDIT_DATE_TIME_ZONE}'
             )
           )
           and (
-            ${search} = ''
+            ${data.auditTo}::text = ''
+            or created_at < (
+              (nullif(${data.auditTo}::text, '')::date + interval '1 day')
+              at time zone '${AUDIT_DATE_TIME_ZONE}'
+            )
+          )
+          and (
+            ${search}::text = ''
             or position(${search} in lower(coalesce(product_name, ''))) > 0
             or position(${search} in lower(coalesce(url, ''))) > 0
             or position(${search} in lower(coalesce(error_kind, ''))) > 0
@@ -476,6 +504,13 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         limit ${PAGE_SIZE} offset ${data.offset}
       `;
       return {
+        counts: {
+          audits: counts?.audits ?? 0,
+          successfulAudits: counts?.successful_audits ?? 0,
+          pendingAudits: counts?.pending_audits ?? 0,
+          failedAudits: counts?.failed_audits ?? 0,
+          messages: counts?.messages ?? 0,
+        },
         section: data.section,
         offset: data.offset,
         pageSize: PAGE_SIZE,
@@ -512,10 +547,10 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
           designer_id, created_at
         from designer_contact_requests
       ) as messages
-      where (${data.messageSource} = 'all' or source = ${data.messageSource})
-        and (${data.salesStatus} = 'all' or sales_status = ${data.salesStatus})
+      where (${data.messageSource}::text = 'all' or source = ${data.messageSource}::text)
+        and (${data.salesStatus}::text = 'all' or sales_status = ${data.salesStatus}::text)
         and (
-          ${search} = ''
+          ${search}::text = ''
           or position(${search} in lower(coalesce(name, ''))) > 0
           or position(${search} in lower(coalesce(email, ''))) > 0
           or position(${search} in lower(coalesce(message, ''))) > 0
@@ -545,10 +580,10 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
           designer_id, created_at
         from designer_contact_requests
       ) as messages
-      where (${data.messageSource} = 'all' or source = ${data.messageSource})
-        and (${data.salesStatus} = 'all' or sales_status = ${data.salesStatus})
+      where (${data.messageSource}::text = 'all' or source = ${data.messageSource}::text)
+        and (${data.salesStatus}::text = 'all' or sales_status = ${data.salesStatus}::text)
         and (
-          ${search} = ''
+          ${search}::text = ''
           or position(${search} in lower(coalesce(name, ''))) > 0
           or position(${search} in lower(coalesce(email, ''))) > 0
           or position(${search} in lower(coalesce(message, ''))) > 0
@@ -558,6 +593,13 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       limit ${PAGE_SIZE} offset ${data.offset}
     `;
     return {
+      counts: {
+        audits: counts?.audits ?? 0,
+        successfulAudits: counts?.successful_audits ?? 0,
+        pendingAudits: counts?.pending_audits ?? 0,
+        failedAudits: counts?.failed_audits ?? 0,
+        messages: counts?.messages ?? 0,
+      },
       section: data.section,
       offset: data.offset,
       pageSize: PAGE_SIZE,

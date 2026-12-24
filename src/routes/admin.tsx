@@ -1,11 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  Activity,
   ArrowLeft,
   Bot,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleAlert,
   Clock3,
   Database,
   ExternalLink,
@@ -460,6 +462,13 @@ function AdminPage() {
     filters.auditFrom === auditFrom &&
     filters.auditTo === auditTo;
   const canDeleteAudits = section === "audits" && hasAppliedAuditPeriod && auditDeletionCount > 0;
+  const completedAuditCount =
+    (dashboard?.counts.successfulAudits ?? 0) + (dashboard?.counts.failedAudits ?? 0);
+  const successRate =
+    completedAuditCount > 0
+      ? `${Math.round(((dashboard?.counts.successfulAudits ?? 0) / completedAuditCount) * 100)} %`
+      : undefined;
+
   return (
     <main className="min-h-dvh bg-bg px-4 pb-16 text-ink sm:px-8">
       <header className="mx-auto flex max-w-7xl items-center justify-between border-b border-line py-4">
@@ -604,6 +613,39 @@ function AdminPage() {
           </div>
         ) : (
           <>
+            <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+              <StatCard
+                label={`Audits · conservation ${AUDIT_RETENTION_DAYS} j`}
+                value={dashboard?.counts.audits}
+                icon={Activity}
+              />
+              <StatCard
+                label="Réussis"
+                value={dashboard?.counts.successfulAudits}
+                icon={CheckCircle2}
+                tone="positive"
+              />
+              <StatCard
+                label="En cours"
+                value={dashboard?.counts.pendingAudits}
+                icon={Clock3}
+                tone="warning"
+              />
+              <StatCard
+                label="En échec"
+                value={dashboard?.counts.failedAudits}
+                icon={CircleAlert}
+                tone="critical"
+              />
+              <StatCard label="Messages reçus" value={dashboard?.counts.messages} icon={Mail} />
+              <StatCard
+                label="Taux de réussite"
+                value={successRate}
+                icon={Activity}
+                tone="positive"
+              />
+            </div>
+
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div
                 className="flex flex-wrap gap-2"
@@ -1175,6 +1217,41 @@ function AdminPage() {
         )}
       </section>
     </main>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  icon: Icon,
+  tone = "neutral",
+}: {
+  label: string;
+  value: number | string | undefined;
+  icon: LucideIcon;
+  tone?: "neutral" | "positive" | "warning" | "critical";
+}) {
+  const toneClass = {
+    neutral: "bg-accent/10 text-accent",
+    positive: "bg-praise/10 text-praise",
+    warning: "bg-major/10 text-major",
+    critical: "bg-critical/10 text-critical",
+  }[tone];
+
+  return (
+    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-line/70 bg-surface p-4 shadow-border sm:p-5">
+      <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${toneClass}`}>
+        <Icon className="size-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-2xl font-semibold tracking-tight tabular-nums">
+          {typeof value === "number"
+            ? new Intl.NumberFormat("fr-FR").format(value)
+            : (value ?? "—")}
+        </p>
+        <p className="truncate text-caption text-muted">{label}</p>
+      </div>
+    </div>
   );
 }
 
