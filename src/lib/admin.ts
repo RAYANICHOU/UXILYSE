@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { isAdminConfigValid } from "@/lib/admin-config";
 import {
+  AUDIT_DATE_TIME_ZONE,
   AUDIT_RETENTION_DAYS,
   deleteAuditsInDateRange,
   isValidAuditDate,
@@ -29,6 +30,12 @@ const UpdateCredentialsSchema = z.object({
 const UpdateWorkspaceSettingsSchema = z.object({
   contactFormEnabled: z.boolean(),
 });
+const UpdateAdminLeadSchema = z.object({
+  id: z.string().min(1).max(120),
+  source: z.enum(["contact", "designer"]),
+  salesStatus: z.enum(["new", "contacted", "qualified", "won", "lost"]),
+  salesNote: z.string().max(2_000),
+});
 const AuditDateFilterSchema = z
   .string()
   .refine((value) => value === "" || isValidAuditDate(value), "Date invalide.");
@@ -39,6 +46,7 @@ const DashboardSchema = z
     search: z.string().trim().max(120).default(""),
     auditStatus: z.enum(["all", "pending", "succeeded", "failed"]).default("all"),
     messageSource: z.enum(["all", "contact", "designer"]).default("all"),
+    salesStatus: z.enum(["all", "new", "contacted", "qualified", "won", "lost"]).default("all"),
     auditFrom: AuditDateFilterSchema.default(""),
     auditTo: AuditDateFilterSchema.default(""),
   })
@@ -78,17 +86,14 @@ export type AdminMessageItem = {
   email: string | null;
   message: string;
   designerId: string | null;
+  salesStatus: AdminSalesStatus;
+  salesNote: string;
   createdAt: string;
 };
 
+export type AdminSalesStatus = "new" | "contacted" | "qualified" | "won" | "lost";
+
 export type AdminDashboardData = {
-  counts: {
-    audits: number;
-    successfulAudits: number;
-    pendingAudits: number;
-    failedAudits: number;
-    messages: number;
-  };
   section: "audits" | "messages";
   offset: number;
   pageSize: number;
@@ -349,6 +354,32 @@ export const deleteAdminAuditsInRange = createServerFn({ method: "POST" })
     return { deletedCount };
   });
 
+export const updateAdminLead = createServerFn({ method: "POST" })
+  .validator((input: unknown) => UpdateAdminLeadSchema.parse(input))
+  .handler(async ({ data }) => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const sql = await getSql();
+    const updated =
+      data.source === "contact"
+        ? await sql`
+            update contact_requests
+            set sales_status = ${data.salesStatus}, sales_note = ${data.salesNote}
+            where id = ${data.id}
+            returning id
+          `
+        : await sql`
+            update designer_contact_requests
+            set sales_status = ${data.salesStatus}, sales_note = ${data.salesNote}
+            where id = ${data.id}
+            returning id
+          `;
+    if (updated.length === 0) throw new Error("Cette demande n’existe plus.");
+    return { ...data };
+  });
+
 export const getAdminDashboard = createServerFn({ method: "GET" })
   .validator((input: unknown) => DashboardSchema.parse(input))
   .handler(async ({ data }): Promise<AdminDashboardData> => {
@@ -359,34 +390,24 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
     setResponseHeader("Cache-Control", "private, no-store");
     const sql = await getSql();
 
-    const [counts] = await sql<{
-      audits: number;
-      successful_audits: number;
-      pending_audits: number;
-      failed_audits: number;
-      messages: number;
-    }>`
-      select
-        (select count(*)::int from audit_requests) as audits,
-        (select count(*)::int from audit_requests where status = 'succeeded') as successful_audits,
-        (select count(*)::int from audit_requests where status = 'pending') as pending_audits,
-        (select count(*)::int from audit_requests where status = 'failed') as failed_audits,
-        (
-          (select count(*) from contact_requests) +
-          (select count(*) from designer_contact_requests)
-        )::int as messages
-    `;
-
     if (data.section === "audits") {
       const search = data.search.toLocaleLowerCase("fr-FR");
       const [total] = await sql<{ total: number }>`
         select count(*)::int as total
         from audit_requests
         where (${data.auditStatus} = 'all' or status = ${data.auditStatus})
-          and (${data.auditFrom} = '' or created_at >= nullif(${data.auditFrom}, '')::date)
+          and (
+            ${data.auditFrom} = ''
+            or created_at >= (
+              nullif(${data.auditFrom}, '')::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}'
+            )
+          )
           and (
             ${data.auditTo} = ''
-            or created_at < nullif(${data.auditTo}, '')::date + interval '1 day'
+            or created_at < (
+              (nullif(${data.auditTo}, '')::date + interval '1 day')
+              at time zone '${AUDIT_DATE_TIME_ZONE}'
+            )
           )
           and (
             ${search} = ''
@@ -399,10 +420,18 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       const [auditDeletionPreview] = await sql<{ total: number }>`
         select count(*)::int as total
         from audit_requests
-        where (${data.auditFrom} = '' or created_at >= nullif(${data.auditFrom}, '')::date)
+        where (
+            ${data.auditFrom} = ''
+            or created_at >= (
+              nullif(${data.auditFrom}, '')::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}'
+            )
+          )
           and (
             ${data.auditTo} = ''
-            or created_at < nullif(${data.auditTo}, '')::date + interval '1 day'
+            or created_at < (
+              (nullif(${data.auditTo}, '')::date + interval '1 day')
+              at time zone '${AUDIT_DATE_TIME_ZONE}'
+            )
           )
       `;
       const items = await sql<{
@@ -423,10 +452,18 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
           error_kind, error_message, created_at::text
         from audit_requests
         where (${data.auditStatus} = 'all' or status = ${data.auditStatus})
-          and (${data.auditFrom} = '' or created_at >= nullif(${data.auditFrom}, '')::date)
+          and (
+            ${data.auditFrom} = ''
+            or created_at >= (
+              nullif(${data.auditFrom}, '')::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}'
+            )
+          )
           and (
             ${data.auditTo} = ''
-            or created_at < nullif(${data.auditTo}, '')::date + interval '1 day'
+            or created_at < (
+              (nullif(${data.auditTo}, '')::date + interval '1 day')
+              at time zone '${AUDIT_DATE_TIME_ZONE}'
+            )
           )
           and (
             ${search} = ''
@@ -439,13 +476,6 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         limit ${PAGE_SIZE} offset ${data.offset}
       `;
       return {
-        counts: {
-          audits: counts?.audits ?? 0,
-          successfulAudits: counts?.successful_audits ?? 0,
-          pendingAudits: counts?.pending_audits ?? 0,
-          failedAudits: counts?.failed_audits ?? 0,
-          messages: counts?.messages ?? 0,
-        },
         section: data.section,
         offset: data.offset,
         pageSize: PAGE_SIZE,
@@ -473,14 +503,17 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       select count(*)::int as total
       from (
         select id, 'contact'::text as source, name, email, message,
+          sales_status, sales_note,
           null::text as designer_id, created_at
         from contact_requests
         union all
         select id, 'designer'::text as source, null::text as name, email, message,
+          sales_status, sales_note,
           designer_id, created_at
         from designer_contact_requests
       ) as messages
       where (${data.messageSource} = 'all' or source = ${data.messageSource})
+        and (${data.salesStatus} = 'all' or sales_status = ${data.salesStatus})
         and (
           ${search} = ''
           or position(${search} in lower(coalesce(name, ''))) > 0
@@ -497,18 +530,23 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       message: string;
       designer_id: string | null;
       created_at: string;
+      sales_status: AdminSalesStatus;
+      sales_note: string;
     }>`
-      select id, source, name, email, message, designer_id, created_at::text
+      select id, source, name, email, message, designer_id, sales_status, sales_note, created_at::text
       from (
         select id, 'contact'::text as source, name, email, message,
+          sales_status, sales_note,
           null::text as designer_id, created_at
         from contact_requests
         union all
         select id, 'designer'::text as source, null::text as name, email, message,
+          sales_status, sales_note,
           designer_id, created_at
         from designer_contact_requests
       ) as messages
       where (${data.messageSource} = 'all' or source = ${data.messageSource})
+        and (${data.salesStatus} = 'all' or sales_status = ${data.salesStatus})
         and (
           ${search} = ''
           or position(${search} in lower(coalesce(name, ''))) > 0
@@ -520,13 +558,6 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       limit ${PAGE_SIZE} offset ${data.offset}
     `;
     return {
-      counts: {
-        audits: counts?.audits ?? 0,
-        successfulAudits: counts?.successful_audits ?? 0,
-        pendingAudits: counts?.pending_audits ?? 0,
-        failedAudits: counts?.failed_audits ?? 0,
-        messages: counts?.messages ?? 0,
-      },
       section: data.section,
       offset: data.offset,
       pageSize: PAGE_SIZE,
@@ -539,6 +570,8 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         email: item.email,
         message: item.message,
         designerId: item.designer_id,
+        salesStatus: item.sales_status,
+        salesNote: item.sales_note,
         createdAt: item.created_at,
       })),
     };

@@ -57,11 +57,11 @@ function ContactPage() {
   return (
     <div className="min-h-dvh bg-bg text-ink">
       <Header />
-      <main className="contact-page mx-auto max-w-2xl px-5 pb-24 pt-8 sm:px-8 sm:pt-14">
+      <main className="contact-page mx-auto max-w-2xl px-4 pb-16 pt-5 sm:px-8 sm:pb-24 sm:pt-14">
         <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted hover:text-ink">
           <ArrowLeft className="size-4" /> Retour à l'audit
         </Link>
-        <section className="mt-12 rounded-2xl bg-surface p-6 shadow-border sm:mt-16 sm:p-10">
+        <section className="mt-8 rounded-2xl bg-surface p-5 shadow-border sm:mt-16 sm:p-10">
           <p className="text-caption font-medium tracking-widest text-subtle">Contact</p>
           <h1 className="mt-4 text-display font-medium tracking-tight">Parlons de votre projet.</h1>
           {contactFormEnabled === null ? (

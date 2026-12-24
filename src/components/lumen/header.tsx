@@ -15,7 +15,7 @@ export function Header() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
-    <header className="flex items-center justify-between px-4 py-5 sm:px-16 lg:px-20">
+    <header className="flex items-center justify-between px-4 py-4 sm:px-16 sm:py-5 lg:px-20">
       <Link
         to="/"
         onClick={() => reset()}

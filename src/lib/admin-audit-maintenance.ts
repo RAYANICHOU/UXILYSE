@@ -1,4 +1,5 @@
 export const AUDIT_RETENTION_DAYS = 30;
+export const AUDIT_DATE_TIME_ZONE = "Europe/Paris";
 
 const CLEANUP_BATCH_SIZE = 500;
 const MAX_CLEANUP_BATCHES_PER_RUN = 20;
@@ -27,8 +28,8 @@ export async function deleteAuditsInDateRange(query: AdminAuditQuery, from: stri
   const [result] = await query<{ deleted_count: number }>(
     `with deleted as (
       delete from audit_requests
-      where created_at >= $1::date
-        and created_at < ($2::date + interval '1 day')
+      where created_at >= ($1::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}')
+        and created_at < (($2::date + interval '1 day') at time zone '${AUDIT_DATE_TIME_ZONE}')
       returning 1
     )
     select count(*)::int as deleted_count from deleted`,

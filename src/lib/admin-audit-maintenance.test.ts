@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import {
@@ -42,10 +43,10 @@ test("deletes every audit within an inclusive calendar-day range", async () => {
   try {
     await db.exec(`
       insert into audit_requests values
-        ('before', '2023-12-31T23:59:59Z'),
-        ('start', '2024-01-01T00:00:00Z'),
-        ('end', '2024-01-01T23:59:59Z'),
-        ('after', '2024-01-02T00:00:00Z')
+        ('before', '2023-12-31T22:59:59Z'),
+        ('start', '2023-12-31T23:00:00Z'),
+        ('end', '2024-01-01T22:59:59Z'),
+        ('after', '2024-01-01T23:00:00Z')
     `);
 
     const deleted = await deleteAuditsInDateRange(query, "2024-01-01", "2024-01-01");
@@ -57,6 +58,41 @@ test("deletes every audit within an inclusive calendar-day range", async () => {
       ["after", "before"],
     );
     await assert.rejects(deleteAuditsInDateRange(query, "2024-01-02", "2024-01-01"));
+  } finally {
+    await db.close();
+  }
+});
+
+test("admin sales migration clears existing audits and initializes prospect tracking", async () => {
+  const db = new PGlite();
+  await db.waitReady;
+  try {
+    await db.exec(`
+      create table audit_requests (id text primary key);
+      create table contact_requests (id text primary key);
+      create table designer_contact_requests (id text primary key);
+      insert into audit_requests values ('old-audit');
+      insert into contact_requests values ('contact');
+      insert into designer_contact_requests values ('designer');
+    `);
+    const migration = await readFile(
+      new URL("../../migrations/0009_admin_sales_pipeline.sql", import.meta.url),
+      "utf8",
+    );
+    await db.exec(migration);
+
+    const { rows: audits } = await db.query<{ count: number }>(
+      "select count(*)::int as count from audit_requests",
+    );
+    const contacts = await db.query<{ sales_status: string; sales_note: string }>(
+      "select sales_status, sales_note from contact_requests union all select sales_status, sales_note from designer_contact_requests",
+    );
+
+    assert.equal(audits[0].count, 0);
+    assert.deepEqual(contacts.rows, [
+      { sales_status: "new", sales_note: "" },
+      { sales_status: "new", sales_note: "" },
+    ]);
   } finally {
     await db.close();
   }

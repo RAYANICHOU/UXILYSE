@@ -1,13 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-  Activity,
   ArrowLeft,
   Bot,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CircleAlert,
   Clock3,
   Database,
   ExternalLink,
@@ -36,10 +34,12 @@ import {
   loginAdmin,
   logoutAdmin,
   updateAdminCredentials,
+  updateAdminLead,
   updateAdminWorkspaceSettings,
   type AdminAuditItem,
   type AdminDashboardData,
   type AdminMessageItem,
+  type AdminSalesStatus,
   type AdminSettingsData,
 } from "@/lib/admin";
 import { AUDIT_RETENTION_DAYS } from "@/lib/admin-audit-maintenance";
@@ -55,6 +55,7 @@ type DashboardFilters = {
   search: string;
   auditStatus: AuditStatusFilter;
   messageSource: MessageSourceFilter;
+  salesStatus: "all" | AdminSalesStatus;
   auditFrom: string;
   auditTo: string;
 };
@@ -63,6 +64,7 @@ const EMPTY_FILTERS: DashboardFilters = {
   search: "",
   auditStatus: "all",
   messageSource: "all",
+  salesStatus: "all",
   auditFrom: "",
   auditTo: "",
 };
@@ -80,13 +82,31 @@ const MESSAGE_SOURCE_OPTIONS = [
   { value: "designer", label: "Designers" },
 ] as const;
 
+const SALES_STATUS_OPTIONS: { value: "all" | AdminSalesStatus; label: string }[] = [
+  { value: "all", label: "Toutes les étapes" },
+  { value: "new", label: "À traiter" },
+  { value: "contacted", label: "Contacté" },
+  { value: "qualified", label: "Qualifié" },
+  { value: "won", label: "Gagné" },
+  { value: "lost", label: "Perdu" },
+];
+
+const SALES_STATUS_LABELS: Record<AdminSalesStatus, string> = {
+  new: "À traiter",
+  contacted: "Contacté",
+  qualified: "Qualifié",
+  won: "Gagné",
+  lost: "Perdu",
+};
+
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "medium",
   timeStyle: "short",
+  timeZone: "Europe/Paris",
 });
 const auditDateFormatter = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "medium",
-  timeZone: "UTC",
+  timeZone: "Europe/Paris",
 });
 
 function formatDate(value: string) {
@@ -101,12 +121,16 @@ function isMessageSourceFilter(value: string): value is MessageSourceFilter {
   return MESSAGE_SOURCE_OPTIONS.some((option) => option.value === value);
 }
 
+function isSalesStatusFilter(value: string): value is "all" | AdminSalesStatus {
+  return SALES_STATUS_OPTIONS.some((option) => option.value === value);
+}
+
 function AdminPage() {
   const [status, setStatus] = useState<AdminStatus | null>(null);
   const [adminSettings, setAdminSettings] = useState<AdminSettingsData | null>(null);
-  const [username, setUsername] = useState("admin");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [section, setSection] = useState<AdminSection>("audits");
+  const [section, setSection] = useState<AdminSection>("messages");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newUsername, setNewUsername] = useState("admin");
   const [newPassword, setNewPassword] = useState("");
@@ -114,6 +138,7 @@ function AdminPage() {
   const [search, setSearch] = useState("");
   const [auditStatus, setAuditStatus] = useState<AuditStatusFilter>("all");
   const [messageSource, setMessageSource] = useState<MessageSourceFilter>("all");
+  const [salesStatus, setSalesStatus] = useState<"all" | AdminSalesStatus>("all");
   const [auditFrom, setAuditFrom] = useState("");
   const [auditTo, setAuditTo] = useState("");
   const [filters, setFilters] = useState<DashboardFilters>(EMPTY_FILTERS);
@@ -156,6 +181,7 @@ function AdminPage() {
     nextMessageSource = messageSource,
     nextAuditFrom = auditFrom,
     nextAuditTo = auditTo,
+    nextSalesStatus = salesStatus,
   ) {
     if (nextAuditFrom && nextAuditTo && nextAuditFrom > nextAuditTo) {
       setError("La date de début doit précéder la date de fin.");
@@ -166,6 +192,7 @@ function AdminPage() {
       search: nextSearch.trim(),
       auditStatus: nextAuditStatus,
       messageSource: nextMessageSource,
+      salesStatus: nextSalesStatus,
       auditFrom: nextAuditFrom,
       auditTo: nextAuditTo,
     };
@@ -194,7 +221,7 @@ function AdminPage() {
         if (result.authenticated) {
           const [settings, data] = await Promise.all([
             getAdminSettings(),
-            getAdminDashboard({ data: { section: "audits", offset: 0, ...EMPTY_FILTERS } }),
+            getAdminDashboard({ data: { section: "messages", offset: 0, ...EMPTY_FILTERS } }),
           ]);
           if (!active) return;
           setAdminSettings(settings);
@@ -233,12 +260,13 @@ function AdminPage() {
       setNewUsername(result.username);
       setStatus({ configured: true, authenticated: true });
       setAdminSettings(await getAdminSettings());
-      await loadDashboard("audits", 0, EMPTY_FILTERS);
-      setSection("audits");
+      await loadDashboard("messages", 0, EMPTY_FILTERS);
+      setSection("messages");
       setCurrentPassword("");
       setSearch("");
       setAuditStatus("all");
       setMessageSource("all");
+      setSalesStatus("all");
       setAuditFrom("");
       setAuditTo("");
     } catch (loginError) {
@@ -317,6 +345,38 @@ function AdminPage() {
     }
   }
 
+  async function saveLead(
+    item: AdminMessageItem,
+    salesStatus: AdminSalesStatus,
+    salesNote: string,
+  ) {
+    setLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await updateAdminLead({
+        data: { id: item.id, source: item.source, salesStatus, salesNote },
+      });
+      const updatedItem = { ...item, ...result };
+      setSelected(updatedItem);
+      setDashboard((current) => {
+        if (!current || current.section !== "messages") return current;
+        const messages = current.items.filter(
+          (candidate): candidate is AdminMessageItem => "source" in candidate,
+        );
+        return {
+          ...current,
+          items: messages.map((candidate) => (candidate.id === item.id ? updatedItem : candidate)),
+        };
+      });
+      setNotice("Suivi commercial enregistré.");
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Enregistrement impossible.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function signOut() {
     setLoading(true);
     setError("");
@@ -325,6 +385,8 @@ function AdminPage() {
       await logoutAdmin();
       setDashboard(null);
       setSelected(null);
+      setUsername("");
+      setPassword("");
       setStatus((current) => (current ? { ...current, authenticated: false } : current));
     } catch (logoutError) {
       setError(logoutError instanceof Error ? logoutError.message : "Déconnexion impossible.");
@@ -390,7 +452,7 @@ function AdminPage() {
     filters.search !== "" ||
     (section === "audits" &&
       (filters.auditStatus !== "all" || filters.auditFrom !== "" || filters.auditTo !== "")) ||
-    (section === "messages" && filters.messageSource !== "all");
+    (section === "messages" && (filters.messageSource !== "all" || filters.salesStatus !== "all"));
   const hasAppliedAuditPeriod =
     section === "audits" &&
     filters.auditFrom !== "" &&
@@ -398,13 +460,6 @@ function AdminPage() {
     filters.auditFrom === auditFrom &&
     filters.auditTo === auditTo;
   const canDeleteAudits = section === "audits" && hasAppliedAuditPeriod && auditDeletionCount > 0;
-  const completedAuditCount =
-    (dashboard?.counts.successfulAudits ?? 0) + (dashboard?.counts.failedAudits ?? 0);
-  const successRate =
-    completedAuditCount > 0
-      ? `${Math.round(((dashboard?.counts.successfulAudits ?? 0) / completedAuditCount) * 100)} %`
-      : undefined;
-
   return (
     <main className="min-h-dvh bg-bg px-4 pb-16 text-ink sm:px-8">
       <header className="mx-auto flex max-w-7xl items-center justify-between border-b border-line py-4">
@@ -444,18 +499,20 @@ function AdminPage() {
       </header>
 
       <section className="mx-auto max-w-7xl pt-8 sm:pt-12">
-        <div className="mb-8 flex flex-col gap-5 sm:mb-10 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="mb-2 inline-flex items-center gap-2 text-caption font-medium uppercase tracking-[0.16em] text-muted">
-              <ShieldCheck className="size-4 text-accent" />
-              ESPACE UXILYSE · ADMINISTRATION
-            </p>
-            <h1 className="text-display font-semibold tracking-tight">Console Uxilyse</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-              Pilotez les audits, consultez les demandes et gérez les réglages de votre espace.
-            </p>
+        {status?.authenticated ? (
+          <div className="mb-8 flex flex-col gap-5 sm:mb-10 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="mb-2 inline-flex items-center gap-2 text-caption font-medium uppercase tracking-[0.16em] text-muted">
+                <ShieldCheck className="size-4 text-accent" />
+                ESPACE UXILYSE · ADMINISTRATION
+              </p>
+              <h1 className="text-display font-semibold tracking-tight">Console Uxilyse</h1>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
+                Suivez vos prospects, organisez les prochaines actions et gérez votre espace.
+              </p>
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {status === null ? (
           <div
@@ -487,95 +544,66 @@ function AdminPage() {
             ) : null}
           </div>
         ) : !status.authenticated ? (
-          <form
-            onSubmit={submitLogin}
-            className="max-w-xl rounded-3xl border border-line/70 bg-surface p-6 shadow-border sm:p-9"
-          >
-            <div className="mb-6 flex items-start gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-wash text-accent">
-                <ShieldCheck className="size-5" />
-              </span>
-              <div>
-                <h2 className="text-title font-semibold">Connexion administrateur</h2>
-                <p className="mt-1 text-sm leading-relaxed text-muted">
-                  Connectez-vous avec les identifiants de l’espace sécurisé.
+          <div className="mx-auto flex min-h-[calc(100dvh-9rem)] max-w-md items-center justify-center py-8">
+            <form
+              onSubmit={submitLogin}
+              className="w-full rounded-3xl border border-line/70 bg-surface p-6 shadow-border sm:p-8"
+            >
+              <div className="mb-7">
+                <span className="mb-5 grid size-11 place-items-center rounded-2xl bg-wash text-accent">
+                  <ShieldCheck className="size-5" />
+                </span>
+                <p className="text-caption font-medium uppercase tracking-[0.14em] text-muted">
+                  Espace sécurisé
+                </p>
+                <h1 className="mt-2 text-title font-semibold tracking-tight">
+                  Connexion administrateur
+                </h1>
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  Identifiez-vous pour accéder à votre espace.
                 </p>
               </div>
-            </div>
-            <label htmlFor="admin-username" className="block text-sm font-medium">
-              Nom d’utilisateur
-            </label>
-            <Input
-              id="admin-username"
-              autoComplete="username"
-              maxLength={80}
-              required
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              className="mt-2"
-            />
-            <label htmlFor="admin-password" className="mt-4 block text-sm font-medium">
-              Mot de passe
-            </label>
-            <Input
-              id="admin-password"
-              type="password"
-              autoComplete="current-password"
-              maxLength={256}
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="mt-2"
-            />
-            {error ? (
-              <p role="alert" className="mt-3 text-sm text-critical">
-                {error}
-              </p>
-            ) : null}
-            <Button type="submit" disabled={loading} className="mt-6 w-full">
-              {loading ? (
-                <RefreshCw className="size-4 animate-spin" />
-              ) : (
-                <ShieldCheck className="size-4" />
-              )}
-              {loading ? "Connexion…" : "Se connecter"}
-            </Button>
-          </form>
+              <label htmlFor="admin-username" className="block text-sm font-medium">
+                Identifiant
+              </label>
+              <Input
+                id="admin-username"
+                autoComplete="username"
+                maxLength={80}
+                required
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                className="mt-2"
+              />
+              <label htmlFor="admin-password" className="mt-5 block text-sm font-medium">
+                Mot de passe
+              </label>
+              <Input
+                id="admin-password"
+                type="password"
+                autoComplete="current-password"
+                maxLength={256}
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="mt-2"
+              />
+              {error ? (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-xl bg-critical/10 px-3 py-2 text-sm text-critical"
+                >
+                  {error}
+                </p>
+              ) : null}
+              <Button type="submit" disabled={loading} className="mt-6 w-full">
+                {loading ? <RefreshCw className="size-4 animate-spin" /> : null}
+                {loading ? "Connexion…" : "Se connecter"}
+              </Button>
+            </form>
+          </div>
         ) : (
           <>
-            <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-              <StatCard
-                label={`Audits · conservation ${AUDIT_RETENTION_DAYS} j`}
-                value={dashboard?.counts.audits}
-                icon={Activity}
-              />
-              <StatCard
-                label="Réussis"
-                value={dashboard?.counts.successfulAudits}
-                icon={CheckCircle2}
-                tone="positive"
-              />
-              <StatCard
-                label="En cours"
-                value={dashboard?.counts.pendingAudits}
-                icon={Clock3}
-                tone="warning"
-              />
-              <StatCard
-                label="En échec"
-                value={dashboard?.counts.failedAudits}
-                icon={CircleAlert}
-                tone="critical"
-              />
-              <StatCard label="Messages reçus" value={dashboard?.counts.messages} icon={Mail} />
-              <StatCard
-                label="Taux de réussite"
-                value={successRate}
-                icon={Activity}
-                tone="positive"
-              />
-            </div>
-
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div
                 className="flex flex-wrap gap-2"
@@ -605,8 +633,8 @@ function AdminPage() {
                   onClick={() => openSection("messages")}
                   disabled={loading}
                 >
-                  <Mail className="size-4" />
-                  Messages
+                  <Inbox className="size-4" />
+                  Prospects
                 </Button>
                 <Button
                   type="button"
@@ -905,12 +933,12 @@ function AdminPage() {
                 <div className="flex flex-col gap-3 border-b border-line px-4 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
                   <div>
                     <h2 className="text-title font-semibold">
-                      {section === "audits" ? "Historique des audits" : "Boîte de réception"}
+                      {section === "audits" ? "Audits" : "Suivi commercial"}
                     </h2>
                     <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
                       {section === "audits"
-                        ? `Les audits sont supprimés automatiquement après ${AUDIT_RETENTION_DAYS} jours. Choisissez une période pour filtrer ou supprimer des audits.`
-                        : "Retrouvez les demandes de contact et les messages adressés aux designers."}
+                        ? `Les audits sont conservés ${AUDIT_RETENTION_DAYS} jours. Filtrez par période pour consulter ou supprimer des résultats.`
+                        : "Centralisez les demandes, notez vos échanges et faites avancer chaque opportunité."}
                     </p>
                   </div>
                   <span className="inline-flex w-fit items-center gap-2 rounded-full bg-wash px-3 py-1.5 text-caption font-medium text-muted">
@@ -988,23 +1016,49 @@ function AdminPage() {
                       </label>
                     </>
                   ) : (
-                    <select
-                      aria-label="Filtrer les messages par type"
-                      value={messageSource}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value;
-                        if (!isMessageSourceFilter(value)) return;
-                        setMessageSource(value);
-                        applyFilters(search, auditStatus, value);
-                      }}
-                      className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    >
-                      {MESSAGE_SOURCE_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                    <>
+                      <select
+                        aria-label="Filtrer les demandes par type"
+                        value={messageSource}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          if (!isMessageSourceFilter(value)) return;
+                          setMessageSource(value);
+                          applyFilters(search, auditStatus, value);
+                        }}
+                        className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        {MESSAGE_SOURCE_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Filtrer les prospects par étape commerciale"
+                        value={salesStatus}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          if (!isSalesStatusFilter(value)) return;
+                          setSalesStatus(value);
+                          applyFilters(
+                            search,
+                            auditStatus,
+                            messageSource,
+                            auditFrom,
+                            auditTo,
+                            value,
+                          );
+                        }}
+                        className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        {SALES_STATUS_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </>
                   )}
                   <Button type="submit" variant="outline" disabled={loading}>
                     <SlidersHorizontal className="size-4" />
@@ -1046,9 +1100,10 @@ function AdminPage() {
                         setSearch("");
                         setAuditStatus("all");
                         setMessageSource("all");
+                        setSalesStatus("all");
                         setAuditFrom("");
                         setAuditTo("");
-                        applyFilters("", "all", "all", "", "");
+                        applyFilters("", "all", "all", "", "", "all");
                       }}
                     >
                       Effacer
@@ -1071,7 +1126,7 @@ function AdminPage() {
                     />
                   </div>
                   <div className="min-w-0">
-                    <AdminDetails item={selected} />
+                    <AdminDetails item={selected} onSaveLead={saveLead} loading={loading} />
                   </div>
                 </div>
 
@@ -1120,41 +1175,6 @@ function AdminPage() {
         )}
       </section>
     </main>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-  tone = "neutral",
-}: {
-  label: string;
-  value: number | string | undefined;
-  icon: LucideIcon;
-  tone?: "neutral" | "positive" | "warning" | "critical";
-}) {
-  const toneClass = {
-    neutral: "bg-accent/10 text-accent",
-    positive: "bg-praise/10 text-praise",
-    warning: "bg-major/10 text-major",
-    critical: "bg-critical/10 text-critical",
-  }[tone];
-
-  return (
-    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-line/70 bg-surface p-4 shadow-border sm:p-5">
-      <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${toneClass}`}>
-        <Icon className="size-5" aria-hidden="true" />
-      </span>
-      <div className="min-w-0">
-        <p className="text-2xl font-semibold tracking-tight tabular-nums">
-          {typeof value === "number"
-            ? new Intl.NumberFormat("fr-FR").format(value)
-            : (value ?? "—")}
-        </p>
-        <p className="truncate text-caption text-muted">{label}</p>
-      </div>
-    </div>
   );
 }
 
@@ -1253,7 +1273,7 @@ function AdminList({
               ? "Aucun résultat pour ces filtres"
               : section === "audits"
                 ? "Aucun audit enregistré"
-                : "Aucun message reçu"}
+                : "Aucun prospect pour le moment"}
           </p>
           <p className="mt-1 max-w-xs text-caption leading-relaxed text-muted">
             {hasFilters
@@ -1295,8 +1315,13 @@ function AdminList({
                   <span className="mt-1 block truncate text-caption text-muted">{subtitle}</span>
                 </span>
                 {isMessage ? (
-                  <span className="shrink-0 rounded-full bg-wash px-2.5 py-1 text-caption text-muted">
-                    {item.source === "contact" ? "Contact" : "Designer"}
+                  <span className="flex shrink-0 flex-col items-end gap-1.5">
+                    <span className="rounded-full bg-wash px-2.5 py-1 text-caption text-muted">
+                      {SALES_STATUS_LABELS[item.salesStatus]}
+                    </span>
+                    <span className="text-caption text-subtle">
+                      {item.source === "contact" ? "Contact" : "Designer"}
+                    </span>
                   </span>
                 ) : (
                   <AuditStatusBadge status={item.status} />
@@ -1325,7 +1350,28 @@ const FINDING_SEVERITY_CLASSES: Record<FindingSeverity, string> = {
   praise: "bg-praise/10 text-praise",
 };
 
-function AdminDetails({ item }: { item: AdminItem | null }) {
+function AdminDetails({
+  item,
+  onSaveLead,
+  loading,
+}: {
+  item: AdminItem | null;
+  onSaveLead: (
+    item: AdminMessageItem,
+    salesStatus: AdminSalesStatus,
+    salesNote: string,
+  ) => Promise<void>;
+  loading: boolean;
+}) {
+  const [salesStatus, setSalesStatus] = useState<AdminSalesStatus>("new");
+  const [salesNote, setSalesNote] = useState("");
+
+  useEffect(() => {
+    if (!item || !("source" in item)) return;
+    setSalesStatus(item.salesStatus);
+    setSalesNote(item.salesNote);
+  }, [item]);
+
   if (!item) {
     return (
       <div className="grid min-h-72 place-items-center p-8 text-center">
@@ -1386,6 +1432,60 @@ function AdminDetails({ item }: { item: AdminItem | null }) {
           </p>
           <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{item.message}</p>
         </div>
+        <form
+          className="mt-5 rounded-2xl border border-line/70 bg-bg/60 p-4 sm:p-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onSaveLead(item, salesStatus, salesNote);
+          }}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="font-semibold">Suivi commercial</h3>
+              <p className="mt-1 text-caption text-muted">
+                Note privée pour organiser le prochain échange.
+              </p>
+            </div>
+            <select
+              aria-label="Étape commerciale du prospect"
+              value={salesStatus}
+              onChange={(event) => {
+                if (
+                  isSalesStatusFilter(event.currentTarget.value) &&
+                  event.currentTarget.value !== "all"
+                ) {
+                  setSalesStatus(event.currentTarget.value);
+                }
+              }}
+              className="h-10 rounded-pill border border-line bg-surface px-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {SALES_STATUS_OPTIONS.filter((option) => option.value !== "all").map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="mt-4 block text-sm font-medium">
+            Notes
+            <textarea
+              maxLength={2_000}
+              value={salesNote}
+              onChange={(event) => setSalesNote(event.target.value)}
+              rows={4}
+              className="mt-2 w-full resize-y rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-ink outline-none placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent"
+              placeholder="Prochaine action, contexte, besoins…"
+            />
+          </label>
+          <Button
+            type="submit"
+            size="sm"
+            className="mt-3"
+            disabled={loading || (salesStatus === item.salesStatus && salesNote === item.salesNote)}
+          >
+            {loading ? "Enregistrement…" : "Enregistrer le suivi"}
+          </Button>
+        </form>
       </article>
     );
   }

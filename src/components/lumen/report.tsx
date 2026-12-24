@@ -567,24 +567,28 @@ export function Report() {
       </article>
 
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0 w-full sm:flex-1">
           <p className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">
             Rapport d’audit · {date}
           </p>
-          <h1 className="mt-2 text-display font-medium tracking-tight text-ink">
+          <h1 className="mt-2 break-words text-display font-medium tracking-tight text-ink">
             {report.productName}
           </h1>
-          <p className="mt-2 text-sm text-muted">
+          <p className="mt-2 break-all text-sm text-muted">
             {host ?? "Audit sur captures"}
             {hasSite ? ` · ${site.pages.length} pages analysées` : null}
           </p>
         </div>
-        <div className="no-print flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={copy} className="gap-1.5">
+        <div className="no-print flex w-full items-center gap-2 sm:w-auto">
+          <Button variant="ghost" size="sm" onClick={copy} className="flex-1 gap-1.5 sm:flex-none">
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
             {copied ? "Copié" : "Copier"}
           </Button>
-          <Button size="sm" onClick={() => void exportPdf()} className="gap-1.5">
+          <Button
+            size="sm"
+            onClick={() => void exportPdf()}
+            className="flex-1 gap-1.5 sm:flex-none"
+          >
             <Download className="size-3.5" />
             Exporter en PDF
           </Button>

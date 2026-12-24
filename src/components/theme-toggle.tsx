@@ -34,7 +34,7 @@ export function ThemeToggle() {
     document.documentElement.dataset.theme = darkMode ? "dark" : "light";
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", darkMode ? "#0b1324" : "#f5f5f7");
+      ?.setAttribute("content", darkMode ? "#080d18" : "#f5f5f7");
     try {
       window.localStorage.setItem("uxilyse.theme", darkMode ? "dark" : "light");
     } catch {

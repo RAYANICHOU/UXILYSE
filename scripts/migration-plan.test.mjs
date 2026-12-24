@@ -69,6 +69,7 @@ test("the app migration is globbed while the auth schema stays outside", () => {
       "0006_admin_audit_requests.sql",
       "0007_admin_credentials.sql",
       "0008_admin_workspace_settings.sql",
+      "0009_admin_sales_pipeline.sql",
     ].map((name) => ({ name, path: name })),
   );
   assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
