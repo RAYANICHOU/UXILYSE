@@ -194,9 +194,9 @@ const FindingCard = memo(function FindingCard({
   index: number;
 }) {
   return (
-    <li className="report-finding rounded-xl border border-line/70 bg-surface p-5 shadow-border sm:p-6">
-      <div className="flex items-start gap-4">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-wash text-sm font-medium tabular-nums text-muted">
+    <li className="report-finding rounded-xl border border-line/70 bg-surface p-4 shadow-border sm:p-6">
+      <div className="flex items-start gap-3 sm:gap-4">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-wash text-caption font-medium tabular-nums text-muted sm:size-8 sm:text-sm">
           {String(index + 1).padStart(2, "0")}
         </span>
         <div className="min-w-0 flex-1">
@@ -637,7 +637,7 @@ export function Report() {
                 Classées selon l’impact et l’effort estimés.
               </p>
             </div>
-            <span className="pb-0.5 text-caption text-subtle">
+            <span className="shrink-0 whitespace-nowrap pb-0.5 text-caption text-subtle">
               {report.quickWins.length} actions
             </span>
           </div>

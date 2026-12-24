@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
+  Check,
   ChevronRight,
   CircleAlert,
   Clock3,
@@ -13,6 +14,7 @@ import {
   ExternalLink,
   FileSearch,
   Inbox,
+  ListChecks,
   LogOut,
   Mail,
   RefreshCw,
@@ -23,7 +25,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -138,6 +140,7 @@ function AdminPage() {
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
   const [selected, setSelected] = useState<AdminItem | null>(null);
   const [selectedAuditIds, setSelectedAuditIds] = useState<string[]>([]);
+  const [selectionMode, setSelectionMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -204,10 +207,15 @@ function AdminPage() {
     void loadDashboard(section === "settings" ? "audits" : section, 0, nextFilters);
   }
 
+  function exitSelection() {
+    setSelectionMode(false);
+    setSelectedAuditIds([]);
+  }
+
   function openSection(nextSection: AdminSection) {
     setError("");
     setNotice("");
-    setSelectedAuditIds([]);
+    exitSelection();
     if (nextSection === "settings") {
       setNewUsername(username);
       setSection(nextSection);
@@ -452,7 +460,7 @@ function AdminPage() {
     setNotice("");
     try {
       const { deletedIds } = await deleteAdminAudits({ data: { ids } });
-      setSelectedAuditIds([]);
+      exitSelection();
       setSelected(null);
       setOffset(0);
       setNotice(
@@ -506,8 +514,8 @@ function AdminPage() {
       : undefined;
 
   return (
-    <main className="min-h-dvh bg-bg px-4 pb-16 text-ink sm:px-8">
-      <header className="mx-auto flex max-w-7xl items-center justify-between border-b border-line py-4">
+    <main className="min-h-dvh bg-bg px-4 pb-28 text-ink sm:px-8 sm:pb-16">
+      <header className="sticky top-0 z-30 -mx-4 flex items-center justify-between border-b border-line bg-bg/85 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xl sm:static sm:mx-auto sm:max-w-7xl sm:bg-transparent sm:px-0 sm:py-4 sm:backdrop-blur-none">
         <Link
           to="/"
           className="inline-flex min-h-11 items-center gap-2 text-sm text-muted hover:text-ink"
@@ -515,7 +523,20 @@ function AdminPage() {
           <ArrowLeft className="size-4" />
           Retour au site
         </Link>
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1 sm:gap-3">
+          {status?.authenticated && section !== "settings" ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="sm:hidden"
+              aria-label="Actualiser"
+              onClick={() => void loadDashboard(section, offset, filters)}
+              disabled={loading}
+            >
+              <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
+            </Button>
+          ) : null}
           <ThemeToggle />
           {status?.authenticated ? (
             <div className="flex items-center gap-2 sm:gap-3">
@@ -543,16 +564,16 @@ function AdminPage() {
         </div>
       </header>
 
-      <section className="mx-auto max-w-7xl pt-8 sm:pt-12">
+      <section className="mx-auto max-w-7xl pt-5 sm:pt-12">
         {status?.authenticated ? (
-          <div className="mb-8 flex flex-col gap-5 sm:mb-10 sm:flex-row sm:items-end sm:justify-between">
+          <div className="mb-5 flex flex-col gap-5 sm:mb-10 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="mb-2 inline-flex items-center gap-2 text-caption font-medium uppercase tracking-[0.16em] text-muted">
+              <p className="mb-2 hidden items-center gap-2 text-caption font-medium uppercase tracking-[0.16em] text-muted sm:inline-flex">
                 <ShieldCheck className="size-4 text-accent" />
                 ESPACE UXILYSE · ADMINISTRATION
               </p>
               <h1 className="text-display font-semibold tracking-tight">Console Uxilyse</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
+              <p className="mt-2 hidden max-w-2xl text-sm leading-relaxed text-muted sm:block">
                 Suivez vos prospects, organisez les prochaines actions et gérez votre espace.
               </p>
             </div>
@@ -649,7 +670,7 @@ function AdminPage() {
           </div>
         ) : (
           <>
-            <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+            <div className="-mx-4 mb-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:mb-7 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-6 [&::-webkit-scrollbar]:hidden">
               <StatCard
                 label={`Audits · ${AUDIT_RETENTION_DAYS} j`}
                 value={dashboard?.counts.audits}
@@ -687,7 +708,7 @@ function AdminPage() {
               />
             </div>
 
-            <div className="mb-5 flex items-center justify-between gap-2 sm:gap-3">
+            <div className="mb-5 hidden items-center justify-between gap-2 sm:flex sm:gap-3">
               <div
                 className="-mx-4 flex min-w-0 flex-1 gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden [&>button]:shrink-0"
                 role="tablist"
@@ -1049,8 +1070,8 @@ function AdminPage() {
                   }}
                   className="flex flex-col gap-3 border-b border-line bg-wash/20 p-4 sm:px-6"
                 >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                    <div className="relative min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="relative w-full min-w-0 sm:w-auto sm:flex-1">
                       <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-subtle" />
                       <Input
                         aria-label={
@@ -1066,6 +1087,8 @@ function AdminPage() {
                         maxLength={120}
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
+                        type="search"
+                        enterKeyHint="search"
                         className="pl-11"
                       />
                     </div>
@@ -1080,7 +1103,7 @@ function AdminPage() {
                             setAuditStatus(value);
                             applyFilters(search, value, messageSource);
                           }}
-                          className="h-12 w-full rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-52 sm:text-sm"
+                          className="h-12 min-w-0 flex-1 rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-52 sm:flex-none sm:text-sm"
                         >
                           {AUDIT_STATUS_OPTIONS.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -1092,7 +1115,7 @@ function AdminPage() {
                           type="submit"
                           variant="outline"
                           disabled={loading}
-                          className="w-full sm:w-auto"
+                          className="hidden sm:inline-flex"
                         >
                           <SlidersHorizontal className="size-4" />
                           Filtrer
@@ -1109,7 +1132,7 @@ function AdminPage() {
                             setMessageSource(value);
                             applyFilters(search, auditStatus, value);
                           }}
-                          className="h-12 w-full rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:text-sm"
+                          className="h-12 min-w-0 flex-1 rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:flex-none sm:text-sm"
                         >
                           {MESSAGE_SOURCE_OPTIONS.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -1126,7 +1149,7 @@ function AdminPage() {
                             setSalesStatus(value);
                             applyFilters(search, auditStatus, messageSource, value);
                           }}
-                          className="h-12 w-full rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:text-sm"
+                          className="h-12 min-w-0 flex-1 rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:flex-none sm:text-sm"
                         >
                           {SALES_STATUS_OPTIONS.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -1138,7 +1161,7 @@ function AdminPage() {
                           type="submit"
                           variant="outline"
                           disabled={loading}
-                          className="w-full sm:w-auto"
+                          className="hidden sm:inline-flex"
                         >
                           <SlidersHorizontal className="size-4" />
                           Filtrer
@@ -1174,48 +1197,78 @@ function AdminPage() {
                   <div className="min-w-0 border-b border-line lg:border-b-0 lg:border-r">
                     {section === "audits" ? (
                       <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line bg-wash/20 px-4 py-2 sm:px-5">
-                        <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 text-sm text-muted">
-                          <input
-                            type="checkbox"
-                            aria-label="Sélectionner tous les audits de cette page"
-                            checked={allVisibleAuditsSelected}
-                            disabled={loading || visibleAuditIds.length === 0}
-                            onChange={(event) => {
-                              const shouldSelect = event.currentTarget.checked;
-                              setSelectedAuditIds((current) =>
-                                shouldSelect
-                                  ? [...new Set([...current, ...visibleAuditIds])]
-                                  : current.filter((id) => !visibleAuditIds.includes(id)),
-                              );
-                            }}
-                            className="size-4 shrink-0 accent-accent"
-                          />
-                          <span className="truncate">
-                            {selectedAuditIds.length
-                              ? `${selectedAuditIds.length} audit${selectedAuditIds.length === 1 ? "" : "s"} sélectionné${selectedAuditIds.length === 1 ? "" : "s"}`
-                              : "Tout sélectionner"}
-                          </span>
-                        </label>
-                        {selectedAuditIds.length ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={loading}
-                            onClick={() => void deleteSelectedAudits()}
-                            className="shrink-0 text-critical"
-                          >
-                            <Trash2 className="size-4" />
-                            Supprimer
-                          </Button>
-                        ) : null}
+                        {selectionMode ? (
+                          <>
+                            <button
+                              type="button"
+                              role="checkbox"
+                              aria-checked={
+                                allVisibleAuditsSelected
+                                  ? true
+                                  : selectedAuditIds.length > 0
+                                    ? "mixed"
+                                    : false
+                              }
+                              disabled={loading || visibleAuditIds.length === 0}
+                              onClick={() =>
+                                setSelectedAuditIds((current) =>
+                                  allVisibleAuditsSelected
+                                    ? current.filter((id) => !visibleAuditIds.includes(id))
+                                    : [...new Set([...current, ...visibleAuditIds])],
+                                )
+                              }
+                              className="flex min-h-11 min-w-0 items-center gap-3 rounded-pill pr-3 text-sm font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+                            >
+                              <SelectMark
+                                state={
+                                  allVisibleAuditsSelected
+                                    ? true
+                                    : selectedAuditIds.length > 0
+                                      ? "mixed"
+                                      : false
+                                }
+                              />
+                              <span className="truncate">
+                                {selectedAuditIds.length
+                                  ? `${selectedAuditIds.length} sélectionné${selectedAuditIds.length === 1 ? "" : "s"}`
+                                  : "Tout sélectionner"}
+                              </span>
+                            </button>
+                            <Button type="button" variant="ghost" size="sm" onClick={exitSelection}>
+                              Terminé
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <p className="text-sm text-muted">
+                              {totalItems} audit{totalItems === 1 ? "" : "s"}
+                            </p>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={loading || visibleAuditIds.length === 0}
+                              onClick={() => setSelectionMode(true)}
+                            >
+                              <ListChecks className="size-4" />
+                              Sélectionner
+                            </Button>
+                          </>
+                        )}
                       </div>
                     ) : null}
+
                     <AdminList
                       section={section}
                       items={visibleItems}
                       selectedId={selected?.id ?? null}
                       onSelect={selectItem}
                       selectedAuditIds={selectedAuditIds}
+                      selectionMode={selectionMode}
+                      onLongPress={(id) => {
+                        setSelectionMode(true);
+                        setSelectedAuditIds([id]);
+                      }}
                       onToggleAudit={(id, checked) => {
                         setSelectedAuditIds((current) =>
                           checked
@@ -1300,6 +1353,81 @@ function AdminPage() {
           </>
         )}
       </section>
+
+      {status?.authenticated && selectionMode && selectedAuditIds.length > 0 ? (
+        <div
+          role="region"
+          aria-label="Actions sur la sélection"
+          className="fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-pill bg-ink py-2 pl-5 pr-2 text-bg shadow-[var(--shadow-soft)] sm:bottom-6"
+        >
+          <span className="text-sm font-medium tabular-nums">
+            {selectedAuditIds.length} sélectionné{selectedAuditIds.length === 1 ? "" : "s"}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            disabled={loading}
+            onClick={() => void deleteSelectedAudits()}
+            className="bg-critical text-white"
+          >
+            <Trash2 className="size-4" />
+            Supprimer
+          </Button>
+        </div>
+      ) : null}
+
+      {status?.authenticated ? (
+        <nav
+          aria-label="Navigation de l’administration"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl sm:hidden"
+        >
+          <ul className="mx-auto flex max-w-md items-stretch justify-around px-2">
+            {(
+              [
+                { id: "audits", label: "Audits", icon: FileSearch },
+                { id: "messages", label: "Messages", icon: Inbox },
+                { id: "settings", label: "Réglages", icon: ShieldCheck },
+              ] as const
+            ).map(({ id, label, icon: NavIcon }) => {
+              const active = section === id;
+              const badge =
+                id === "messages" && dashboard && dashboard.counts.unreadMessages > 0
+                  ? dashboard.counts.unreadMessages
+                  : 0;
+              return (
+                <li key={id} className="flex-1">
+                  <button
+                    type="button"
+                    aria-current={active ? "page" : undefined}
+                    disabled={loading}
+                    onClick={() => openSection(id)}
+                    className={`flex min-h-14 w-full flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent active:scale-95 ${
+                      active ? "text-ink" : "text-muted"
+                    }`}
+                  >
+                    <span
+                      className={`relative grid h-7 w-12 place-items-center rounded-full transition-colors ${
+                        active ? "bg-wash" : ""
+                      }`}
+                    >
+                      <NavIcon className="size-5" aria-hidden="true" />
+                      {badge ? (
+                        <span
+                          className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.625rem] font-semibold leading-4 text-bg"
+                          aria-label={`${badge} non lu${badge > 1 ? "s" : ""}`}
+                        >
+                          {badge}
+                        </span>
+                      ) : null}
+                    </span>
+                    {label}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      ) : null}
     </main>
   );
 }
@@ -1323,7 +1451,7 @@ function StatCard({
   }[tone];
 
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-line/70 bg-surface p-3.5 shadow-border sm:p-5">
+    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-line/70 bg-surface p-3.5 shadow-border max-sm:min-w-[9.75rem] max-sm:shrink-0 max-sm:snap-start sm:p-5">
       <span
         className={`grid size-9 shrink-0 place-items-center rounded-xl sm:size-10 ${toneClass}`}
       >
@@ -1377,6 +1505,23 @@ const AUDIT_STATUS_CLASSES: Record<AdminAuditItem["status"], string> = {
   failed: "bg-critical/10 text-critical",
 };
 
+function SelectMark({ state }: { state: boolean | "mixed" }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition-[background-color,border-color] duration-150 ${
+        state ? "border-accent bg-accent text-bg" : "border-line bg-surface"
+      }`}
+    >
+      {state === "mixed" ? (
+        <span className="h-0.5 w-2.5 rounded-full bg-current" />
+      ) : state ? (
+        <Check className="size-3.5" strokeWidth={3} />
+      ) : null}
+    </span>
+  );
+}
+
 function AuditStatusBadge({ status }: { status: AdminAuditItem["status"] }) {
   return (
     <span
@@ -1393,6 +1538,8 @@ function AdminList({
   selectedId,
   onSelect,
   selectedAuditIds,
+  selectionMode,
+  onLongPress,
   onToggleAudit,
   loading,
   hasFilters,
@@ -1402,10 +1549,30 @@ function AdminList({
   selectedId: string | null;
   onSelect: (item: AdminItem) => void;
   selectedAuditIds: string[];
+  selectionMode: boolean;
+  onLongPress: (id: string) => void;
   onToggleAudit: (id: string, checked: boolean) => void;
   loading: boolean;
   hasFilters: boolean;
 }) {
+  const pressTimer = useRef<number | undefined>(undefined);
+  const longPressed = useRef(false);
+
+  function startPress(event: PointerEvent<HTMLButtonElement>, id: string) {
+    if (event.pointerType === "mouse" || selectionMode) return;
+    longPressed.current = false;
+    window.clearTimeout(pressTimer.current);
+    pressTimer.current = window.setTimeout(() => {
+      longPressed.current = true;
+      navigator.vibrate?.(12);
+      onLongPress(id);
+    }, 450);
+  }
+
+  function cancelPress() {
+    window.clearTimeout(pressTimer.current);
+  }
+
   if (loading && items.length === 0) {
     return (
       <div className="space-y-4 p-5" role="status" aria-label="Chargement des résultats">
@@ -1463,68 +1630,92 @@ function AdminList({
           : item.productName || item.url || "Audit par captures";
         const subtitle = isMessage
           ? `${item.email ?? "E-mail non renseigné"} · ${item.source === "contact" ? "Contact" : "Designer"}`
-          : `${item.url ? "Audit par URL" : `${item.imageCount} capture${item.imageCount === 1 ? "" : "s"}`}`;
+          : `${item.url ? "Audit par URL" : `${item.imageCount} capture${item.imageCount === 1 ? "" : "s"}`}${item.score !== null ? ` · ${item.score}/100` : ""}`;
         const isSelected = selectedId === item.id;
         const isAuditSelected = !isMessage && selectedAuditIds.includes(item.id);
 
         return (
-          <li key={`${isMessage ? "message" : "audit"}-${item.id}`} className="flex items-stretch">
-            {!isMessage ? (
-              <label className="flex min-h-14 shrink-0 cursor-pointer items-center px-4 sm:px-5">
-                <input
-                  type="checkbox"
-                  checked={isAuditSelected}
-                  disabled={loading}
-                  aria-label={`Sélectionner l’audit ${title}`}
-                  onChange={(event) => onToggleAudit(item.id, event.currentTarget.checked)}
-                  className="size-4 accent-accent"
-                />
-              </label>
-            ) : null}
+          <li key={`${isMessage ? "message" : "audit"}-${item.id}`}>
             <button
               type="button"
-              onClick={() => onSelect(item)}
-              aria-pressed={isSelected}
-              className={`min-w-0 flex-1 px-4 py-4 text-left transition-colors hover:bg-wash/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5 ${
-                isSelected ? "bg-wash/60" : ""
+              aria-pressed={!isMessage && selectionMode ? isAuditSelected : isSelected}
+              onPointerDown={isMessage ? undefined : (event) => startPress(event, item.id)}
+              onPointerUp={cancelPress}
+              onPointerLeave={cancelPress}
+              onPointerCancel={cancelPress}
+              onPointerMove={cancelPress}
+              onContextMenu={isMessage ? undefined : (event) => event.preventDefault()}
+              onClick={() => {
+                if (longPressed.current) {
+                  longPressed.current = false;
+                  return;
+                }
+                if (!isMessage && selectionMode) {
+                  onToggleAudit(item.id, !isAuditSelected);
+                  return;
+                }
+                onSelect(item);
+              }}
+              className={`relative flex w-full items-stretch text-left transition-colors hover:bg-wash/50 active:bg-wash focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [-webkit-touch-callout:none] max-lg:select-none ${
+                isAuditSelected
+                  ? "bg-accent/10"
+                  : isSelected && !selectionMode
+                    ? "bg-wash/60 before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-r-full before:bg-accent"
+                    : ""
               }`}
             >
-              <span className="flex items-start justify-between gap-3">
-                <span className="min-w-0">
-                  <span className="flex items-center gap-2">
-                    {isMessage && !item.read ? (
-                      <span
-                        className="size-2 shrink-0 rounded-full bg-accent"
-                        role="img"
-                        aria-label="Non lu"
-                      />
-                    ) : null}
-                    <span
-                      className={`block truncate text-sm ${isMessage && !item.read ? "font-bold" : "font-semibold"}`}
-                    >
-                      {title}
-                    </span>
-                  </span>
-                  <span className="mt-1 block truncate text-caption text-muted">{subtitle}</span>
+              {!isMessage ? (
+                <span
+                  aria-hidden="true"
+                  className={`flex shrink-0 items-center overflow-hidden transition-[width,opacity,padding] duration-200 ease-out ${
+                    selectionMode ? "w-11 pl-4 opacity-100 sm:w-12 sm:pl-5" : "w-0 opacity-0"
+                  }`}
+                >
+                  <SelectMark state={isAuditSelected} />
                 </span>
-                {isMessage ? (
-                  <span className="flex shrink-0 flex-col items-end gap-1.5">
+              ) : null}
+              <span className="min-w-0 flex-1 px-4 py-4 sm:px-5">
+                <span className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-2">
+                      {isMessage && !item.read ? (
+                        <span
+                          className="size-2 shrink-0 rounded-full bg-accent"
+                          role="img"
+                          aria-label="Non lu"
+                        />
+                      ) : null}
+                      <span
+                        className={`block truncate text-sm ${isMessage && !item.read ? "font-bold" : "font-semibold"}`}
+                      >
+                        {title}
+                      </span>
+                    </span>
+                    <span className="mt-1 block truncate text-caption text-muted">{subtitle}</span>
+                  </span>
+                  {isMessage ? (
                     <span className="rounded-full bg-wash px-2.5 py-1 text-caption text-muted">
                       {SALES_STATUS_LABELS[item.salesStatus]}
                     </span>
-                  </span>
-                ) : (
-                  <AuditStatusBadge status={item.status} />
-                )}
-              </span>
-              {isMessage && item.message ? (
-                <span className="mt-3 block line-clamp-2 text-sm leading-relaxed text-muted">
-                  {item.message}
+                  ) : (
+                    <AuditStatusBadge status={item.status} />
+                  )}
                 </span>
-              ) : null}
-              <span className="mt-3 block text-caption text-subtle">
-                {formatDate(item.createdAt)}
+                {isMessage && item.message ? (
+                  <span className="mt-3 block line-clamp-2 text-sm leading-relaxed text-muted">
+                    {item.message}
+                  </span>
+                ) : null}
+                <span className="mt-3 block text-caption text-subtle">
+                  {formatDate(item.createdAt)}
+                </span>
               </span>
+              {!selectionMode ? (
+                <ChevronRight
+                  className="mr-3 size-4 shrink-0 self-center text-subtle lg:hidden"
+                  aria-hidden="true"
+                />
+              ) : null}
             </button>
           </li>
         );
