@@ -423,12 +423,12 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         where (${data.auditStatus}::text = 'all' or status = ${data.auditStatus}::text)
           and created_at >= coalesce(
             nullif(${data.auditFrom}::text, '')::date::timestamp
-              at time zone '${AUDIT_DATE_TIME_ZONE}',
+              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
             '-infinity'::timestamptz
           )
           and created_at < coalesce(
             (nullif(${data.auditTo}::text, '')::date + interval '1 day')
-              at time zone '${AUDIT_DATE_TIME_ZONE}',
+              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
             'infinity'::timestamptz
           )
           and (
@@ -444,12 +444,12 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         from audit_requests
         where created_at >= coalesce(
             nullif(${data.auditFrom}::text, '')::date::timestamp
-              at time zone '${AUDIT_DATE_TIME_ZONE}',
+              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
             '-infinity'::timestamptz
           )
           and created_at < coalesce(
             (nullif(${data.auditTo}::text, '')::date + interval '1 day')
-              at time zone '${AUDIT_DATE_TIME_ZONE}',
+              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
             'infinity'::timestamptz
           )
       `;
@@ -473,12 +473,12 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         where (${data.auditStatus}::text = 'all' or status = ${data.auditStatus}::text)
           and created_at >= coalesce(
             nullif(${data.auditFrom}::text, '')::date::timestamp
-              at time zone '${AUDIT_DATE_TIME_ZONE}',
+              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
             '-infinity'::timestamptz
           )
           and created_at < coalesce(
             (nullif(${data.auditTo}::text, '')::date + interval '1 day')
-              at time zone '${AUDIT_DATE_TIME_ZONE}',
+              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
             'infinity'::timestamptz
           )
           and (
