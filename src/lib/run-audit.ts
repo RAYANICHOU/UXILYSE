@@ -588,7 +588,11 @@ async function askOpenRouter(
   evidenceSources: AuditEvidenceSources,
 ): Promise<AuditReport> {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-  const model = "nvidia/nemotron-3.5-super-vl:free";
+  const primaryModel = "nvidia/nemotron-3.5-super-vl:free";
+  // Modèle de secours (payant, très peu coûteux) utilisé quand le modèle gratuit est en panne.
+  const fallbackModel = process.env.OPENROUTER_FALLBACK_MODEL?.trim() || "qwen/qwen4-35b-a3b";
+  const FALLBACK_STATUSES = new Set([404, 429, 502, 503, 504]);
+  let model = primaryModel;
   if (!apiKey) {
     throw new Error("Le service d’analyse est indisponible.");
   }
@@ -604,21 +608,23 @@ async function askOpenRouter(
       parseError?: string;
     } = {};
     for (let completionAttempt = 0; completionAttempt < 2 && !parsed; completionAttempt += 1) {
-      const requestBody = JSON.stringify({
-        model,
-        temperature: completionAttempt === 0 ? 0.3 : 0,
-        max_tokens: completionAttempt === 0 ? 4500 : 7000,
-        reasoning: { effort: "none" },
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content },
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: AUDIT_JSON_SCHEMA,
-        },
-        provider: { require_parameters: true },
-      });
+      const buildRequestBody = (modelId: string) =>
+        JSON.stringify({
+          model: modelId,
+          temperature: completionAttempt === 0 ? 0.3 : 0,
+          max_tokens: completionAttempt === 0 ? 4500 : 7000,
+          ...(modelId === primaryModel ? { reasoning: { effort: "none" } } : {}),
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: AUDIT_JSON_SCHEMA,
+          },
+          provider: { require_parameters: true },
+        });
+      let requestBody = buildRequestBody(model);
       let res: Response;
       const completionStartedAt = performance.now();
       for (let unavailableAttempt = 0; ; unavailableAttempt += 1) {
@@ -635,6 +641,26 @@ async function askOpenRouter(
 
         await res.body?.cancel();
         await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+
+      if (!res.ok && model === primaryModel && FALLBACK_STATUSES.has(res.status)) {
+        console.warn(
+          "[lumen] primary model unavailable, switching to fallback",
+          res.status,
+          fallbackModel,
+        );
+        await res.body?.cancel();
+        model = fallbackModel;
+        requestBody = buildRequestBody(model);
+        res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+          },
+          signal: AbortSignal.timeout(95_000),
+          body: requestBody,
+        });
       }
 
       if (!res.ok) {
