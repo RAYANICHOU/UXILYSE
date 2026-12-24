@@ -79,27 +79,27 @@ test("audit dashboard query handles dates, search, and pagination without ambigu
     `);
     const dashboardQuery = `select id from audit_requests
       where ($1::text = 'all' or status = $2::text)
-        and ($3::text = '' or created_at >= (
-          nullif($4::text, '')::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}'
-        ))
-        and ($5::text = '' or created_at < (
-          (nullif($6::text, '')::date + interval '1 day')
-          at time zone '${AUDIT_DATE_TIME_ZONE}'
-        ))
+        and created_at >= coalesce(
+          nullif($3::text, '')::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}',
+          '-infinity'::timestamptz
+        )
+        and created_at < coalesce(
+          (nullif($4::text, '')::date + interval '1 day')
+            at time zone '${AUDIT_DATE_TIME_ZONE}',
+          'infinity'::timestamptz
+        )
         and (
-          $7::text = ''
-          or position($8 in lower(coalesce(product_name, ''))) > 0
-          or position($9 in lower(coalesce(url, ''))) > 0
-          or position($10 in lower(coalesce(error_kind, ''))) > 0
-          or position($11 in lower(coalesce(id, ''))) > 0
+          $5::text = ''
+          or position($6 in lower(coalesce(product_name, ''))) > 0
+          or position($7 in lower(coalesce(url, ''))) > 0
+          or position($8 in lower(coalesce(error_kind, ''))) > 0
+          or position($9 in lower(coalesce(id, ''))) > 0
         )
       order by created_at desc, id desc
-      limit $12 offset $13`;
+      limit $10 offset $11`;
     const filtered = await query<{ id: string }>(dashboardQuery, [
       "all",
       "all",
-      "2024-01-01",
-      "2024-01-01",
       "2024-01-01",
       "2024-01-01",
       "",
@@ -113,8 +113,6 @@ test("audit dashboard query handles dates, search, and pagination without ambigu
     const unfiltered = await query<{ id: string }>(dashboardQuery, [
       "all",
       "all",
-      "",
-      "",
       "",
       "",
       "",

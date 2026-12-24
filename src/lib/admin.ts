@@ -421,19 +421,15 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         select count(*)::int as total
         from audit_requests
         where (${data.auditStatus}::text = 'all' or status = ${data.auditStatus}::text)
-          and (
-            ${data.auditFrom}::text = ''
-            or created_at >= (
-              nullif(${data.auditFrom}::text, '')::date::timestamp
-              at time zone '${AUDIT_DATE_TIME_ZONE}'
-            )
+          and created_at >= coalesce(
+            nullif(${data.auditFrom}::text, '')::date::timestamp
+              at time zone '${AUDIT_DATE_TIME_ZONE}',
+            '-infinity'::timestamptz
           )
-          and (
-            ${data.auditTo}::text = ''
-            or created_at < (
-              (nullif(${data.auditTo}::text, '')::date + interval '1 day')
-              at time zone '${AUDIT_DATE_TIME_ZONE}'
-            )
+          and created_at < coalesce(
+            (nullif(${data.auditTo}::text, '')::date + interval '1 day')
+              at time zone '${AUDIT_DATE_TIME_ZONE}',
+            'infinity'::timestamptz
           )
           and (
             ${search}::text = ''
@@ -446,19 +442,15 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       const [auditDeletionPreview] = await sql<{ total: number }>`
         select count(*)::int as total
         from audit_requests
-        where (
-            ${data.auditFrom}::text = ''
-            or created_at >= (
-              nullif(${data.auditFrom}::text, '')::date::timestamp
-              at time zone '${AUDIT_DATE_TIME_ZONE}'
-            )
+        where created_at >= coalesce(
+            nullif(${data.auditFrom}::text, '')::date::timestamp
+              at time zone '${AUDIT_DATE_TIME_ZONE}',
+            '-infinity'::timestamptz
           )
-          and (
-            ${data.auditTo}::text = ''
-            or created_at < (
-              (nullif(${data.auditTo}::text, '')::date + interval '1 day')
-              at time zone '${AUDIT_DATE_TIME_ZONE}'
-            )
+          and created_at < coalesce(
+            (nullif(${data.auditTo}::text, '')::date + interval '1 day')
+              at time zone '${AUDIT_DATE_TIME_ZONE}',
+            'infinity'::timestamptz
           )
       `;
       const items = await sql<{
@@ -479,19 +471,15 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
           error_kind, error_message, created_at::text
         from audit_requests
         where (${data.auditStatus}::text = 'all' or status = ${data.auditStatus}::text)
-          and (
-            ${data.auditFrom}::text = ''
-            or created_at >= (
-              nullif(${data.auditFrom}::text, '')::date::timestamp
-              at time zone '${AUDIT_DATE_TIME_ZONE}'
-            )
+          and created_at >= coalesce(
+            nullif(${data.auditFrom}::text, '')::date::timestamp
+              at time zone '${AUDIT_DATE_TIME_ZONE}',
+            '-infinity'::timestamptz
           )
-          and (
-            ${data.auditTo}::text = ''
-            or created_at < (
-              (nullif(${data.auditTo}::text, '')::date + interval '1 day')
-              at time zone '${AUDIT_DATE_TIME_ZONE}'
-            )
+          and created_at < coalesce(
+            (nullif(${data.auditTo}::text, '')::date + interval '1 day')
+              at time zone '${AUDIT_DATE_TIME_ZONE}',
+            'infinity'::timestamptz
           )
           and (
             ${search}::text = ''
