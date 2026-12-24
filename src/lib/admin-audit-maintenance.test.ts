@@ -3,11 +3,8 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import {
-  AUDIT_DATE_TIME_ZONE,
   AUDIT_RETENTION_DAYS,
-  deleteAuditsInDateRange,
-  isValidAuditDate,
-  isValidAuditDateRange,
+  deleteAuditsByIds,
   pruneExpiredAudits,
   type AdminAuditQuery,
 } from "./admin-audit-maintenance.ts";
@@ -35,74 +32,53 @@ async function createAuditDatabase() {
   return { db, query };
 }
 
-test("validates calendar dates and inclusive date ranges", () => {
-  assert.equal(isValidAuditDate("2024-02-29"), true);
-  assert.equal(isValidAuditDate("2023-02-29"), false);
-  assert.equal(isValidAuditDate("2024-2-01"), false);
-  assert.equal(isValidAuditDateRange("2024-01-01", "2024-01-01"), true);
-  assert.equal(isValidAuditDateRange("2024-01-02", "2024-01-01"), false);
-});
-
-test("deletes every audit within an inclusive calendar-day range", async () => {
+test("deletes only the selected audit IDs", async () => {
   const { db, query } = await createAuditDatabase();
   try {
     await db.exec(`
       insert into audit_requests (id, created_at) values
-        ('before', '2023-12-31T22:59:59Z'),
-        ('start', '2023-12-31T23:00:00Z'),
-        ('end', '2024-01-01T22:59:59Z'),
-        ('after', '2024-01-01T23:00:00Z')
+        ('first', current_timestamp),
+        ('second', current_timestamp),
+        ('keep', current_timestamp)
     `);
 
-    const deleted = await deleteAuditsInDateRange(query, "2024-01-01", "2024-01-01");
+    const deleted = await deleteAuditsByIds(query, ["first", "second", "missing", "first"]);
     const remaining = await query<{ id: string }>("select id from audit_requests order by id");
 
-    assert.equal(deleted, 2);
+    assert.deepEqual(deleted.map((row) => row.id).sort(), ["first", "second"]);
     assert.deepEqual(
       remaining.map((row) => row.id),
-      ["after", "before"],
+      ["keep"],
     );
-    await assert.rejects(deleteAuditsInDateRange(query, "2024-01-02", "2024-01-01"));
+    await assert.rejects(deleteAuditsByIds(query, []), /Sélectionnez au moins un audit/);
   } finally {
     await db.close();
   }
 });
 
-test("audit dashboard query handles dates, search, and pagination without ambiguous params", async () => {
+test("audit dashboard query handles status, search, and pagination", async () => {
   const { db, query } = await createAuditDatabase();
   try {
     await db.exec(`
-      insert into audit_requests (id, created_at, product_name, url) values
-        ('before', '2023-12-31T22:59:59Z', 'Before', 'https://before.example'),
-        ('inside', '2024-01-01T12:00:00Z', 'Inside', 'https://inside.example'),
-        ('after', '2024-01-01T23:00:00Z', 'After', 'https://after.example')
+      insert into audit_requests (id, created_at, status, product_name, url) values
+        ('successful', '2024-01-01T12:00:00Z', 'succeeded', 'Inside', 'https://inside.example'),
+        ('failed', '2024-01-01T13:00:00Z', 'failed', 'Outside', 'https://outside.example')
     `);
     const dashboardQuery = `select id from audit_requests
       where ($1::text = 'all' or status = $2::text)
-        and created_at >= coalesce(
-          nullif($3::text, '')::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}',
-          '-infinity'::timestamptz
-        )
-        and created_at < coalesce(
-          (nullif($4::text, '')::date + interval '1 day')
-            at time zone '${AUDIT_DATE_TIME_ZONE}',
-          'infinity'::timestamptz
-        )
         and (
-          $5::text = ''
-          or position($6 in lower(coalesce(product_name, ''))) > 0
-          or position($7 in lower(coalesce(url, ''))) > 0
-          or position($8 in lower(coalesce(error_kind, ''))) > 0
-          or position($9 in lower(coalesce(id, ''))) > 0
+          $3::text = ''
+          or position($4 in lower(coalesce(product_name, ''))) > 0
+          or position($5 in lower(coalesce(url, ''))) > 0
+          or position($6 in lower(coalesce(error_kind, ''))) > 0
+          or position($7 in lower(coalesce(id, ''))) > 0
         )
       order by created_at desc, id desc
-      limit $10 offset $11`;
+      limit $8 offset $9`;
     const filtered = await query<{ id: string }>(dashboardQuery, [
-      "all",
-      "all",
-      "2024-01-01",
-      "2024-01-01",
-      "",
+      "failed",
+      "failed",
+      "outside",
       "",
       "",
       "",
@@ -118,19 +94,17 @@ test("audit dashboard query handles dates, search, and pagination without ambigu
       "",
       "",
       "",
-      "",
-      "",
       50,
       0,
     ]);
 
     assert.deepEqual(
       filtered.map((row) => row.id),
-      ["inside"],
+      ["failed"],
     );
     assert.deepEqual(
       unfiltered.map((row) => row.id),
-      ["after", "inside", "before"],
+      ["failed", "successful"],
     );
   } finally {
     await db.close();

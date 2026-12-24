@@ -3,7 +3,6 @@ import {
   Activity,
   ArrowLeft,
   Bot,
-  CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -33,9 +32,10 @@ import {
   getAdminDashboard,
   getAdminSettings,
   getAdminStatus,
-  deleteAdminAuditsInRange,
+  deleteAdminAudits,
   loginAdmin,
   logoutAdmin,
+  setAdminMessageRead,
   updateAdminCredentials,
   updateAdminLead,
   updateAdminWorkspaceSettings,
@@ -59,8 +59,6 @@ type DashboardFilters = {
   auditStatus: AuditStatusFilter;
   messageSource: MessageSourceFilter;
   salesStatus: "all" | AdminSalesStatus;
-  auditFrom: string;
-  auditTo: string;
 };
 
 const EMPTY_FILTERS: DashboardFilters = {
@@ -68,8 +66,6 @@ const EMPTY_FILTERS: DashboardFilters = {
   auditStatus: "all",
   messageSource: "all",
   salesStatus: "all",
-  auditFrom: "",
-  auditTo: "",
 };
 
 const AUDIT_STATUS_OPTIONS = [
@@ -107,11 +103,6 @@ const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
   timeStyle: "short",
   timeZone: "Europe/Paris",
 });
-const auditDateFormatter = new Intl.DateTimeFormat("fr-FR", {
-  dateStyle: "medium",
-  timeZone: "Europe/Paris",
-});
-
 function formatDate(value: string) {
   return dateFormatter.format(new Date(value));
 }
@@ -142,12 +133,11 @@ function AdminPage() {
   const [auditStatus, setAuditStatus] = useState<AuditStatusFilter>("all");
   const [messageSource, setMessageSource] = useState<MessageSourceFilter>("all");
   const [salesStatus, setSalesStatus] = useState<"all" | AdminSalesStatus>("all");
-  const [auditFrom, setAuditFrom] = useState("");
-  const [auditTo, setAuditTo] = useState("");
   const [filters, setFilters] = useState<DashboardFilters>(EMPTY_FILTERS);
   const [offset, setOffset] = useState(0);
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
   const [selected, setSelected] = useState<AdminItem | null>(null);
+  const [selectedAuditIds, setSelectedAuditIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -160,6 +150,7 @@ function AdminPage() {
     setLoading(true);
     setError("");
     setNotice("");
+    setSelectedAuditIds([]);
     try {
       const data = await getAdminDashboard({
         data: { section: nextSection, offset: nextOffset, ...nextFilters },
@@ -182,22 +173,13 @@ function AdminPage() {
     nextSearch = search,
     nextAuditStatus = auditStatus,
     nextMessageSource = messageSource,
-    nextAuditFrom = auditFrom,
-    nextAuditTo = auditTo,
     nextSalesStatus = salesStatus,
   ) {
-    if (nextAuditFrom && nextAuditTo && nextAuditFrom > nextAuditTo) {
-      setError("La date de début doit précéder la date de fin.");
-      return;
-    }
-
     const nextFilters: DashboardFilters = {
       search: nextSearch.trim(),
       auditStatus: nextAuditStatus,
       messageSource: nextMessageSource,
       salesStatus: nextSalesStatus,
-      auditFrom: nextAuditFrom,
-      auditTo: nextAuditTo,
     };
     setFilters(nextFilters);
     void loadDashboard(section === "settings" ? "audits" : section, 0, nextFilters);
@@ -206,6 +188,7 @@ function AdminPage() {
   function openSection(nextSection: AdminSection) {
     setError("");
     setNotice("");
+    setSelectedAuditIds([]);
     if (nextSection === "settings") {
       setNewUsername(username);
       setSection(nextSection);
@@ -270,8 +253,6 @@ function AdminPage() {
       setAuditStatus("all");
       setMessageSource("all");
       setSalesStatus("all");
-      setAuditFrom("");
-      setAuditTo("");
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : "Connexion impossible.");
     } finally {
@@ -348,6 +329,45 @@ function AdminPage() {
     }
   }
 
+  async function changeMessageRead(item: AdminMessageItem, read: boolean) {
+    try {
+      const result = await setAdminMessageRead({
+        data: { id: item.id, source: item.source, read },
+      });
+      setDashboard((current) => {
+        if (!current) return current;
+        const items =
+          current.section === "messages"
+            ? current.items
+                .filter((candidate): candidate is AdminMessageItem => "source" in candidate)
+                .map((candidate) =>
+                  candidate.id === item.id ? { ...candidate, read: result.read } : candidate,
+                )
+            : current.items;
+        return {
+          ...current,
+          items,
+          counts: { ...current.counts, unreadMessages: result.unreadMessages },
+        };
+      });
+      setSelected((current) =>
+        current && "source" in current && current.id === item.id
+          ? { ...current, read: result.read }
+          : current,
+      );
+    } catch (readError) {
+      setError(
+        readError instanceof Error ? readError.message : "Impossible de mettre à jour le message.",
+      );
+    }
+  }
+
+  function selectItem(item: AdminItem) {
+    setSelected(item);
+    // Ouvrir un message le marque comme lu : le compteur « non lus » diminue.
+    if ("source" in item && !item.read) void changeMessageRead(item, true);
+  }
+
   async function saveLead(
     item: AdminMessageItem,
     salesStatus: AdminSalesStatus,
@@ -388,6 +408,7 @@ function AdminPage() {
       await logoutAdmin();
       setDashboard(null);
       setSelected(null);
+      setSelectedAuditIds([]);
       setUsername("");
       setPassword("");
       setStatus((current) => (current ? { ...current, authenticated: false } : current));
@@ -398,19 +419,12 @@ function AdminPage() {
     }
   }
 
-  async function removeAuditsForPeriod() {
-    const { auditFrom: from, auditTo: to } = filters;
-    if (!from || !to || from !== auditFrom || to !== auditTo) {
-      setError("Appliquez d’abord la période choisie avant de supprimer des audits.");
-      return;
-    }
+  async function deleteSelectedAudits() {
+    const ids = [...selectedAuditIds];
+    if (ids.length === 0) return;
 
-    const count = dashboard?.auditDeletionCount ?? 0;
-    if (count === 0) return;
-
-    const countLabel = new Intl.NumberFormat("fr-FR").format(count);
     const confirmed = window.confirm(
-      `Supprimer définitivement ${countLabel} audit${count === 1 ? "" : "s"} du ${auditDateFormatter.format(new Date(`${from}T00:00:00.000Z`))} au ${auditDateFormatter.format(new Date(`${to}T00:00:00.000Z`))} ?\n\nTous les audits de cette période seront supprimés, quels que soient leur statut et les filtres de recherche. Cette action est irréversible.`,
+      `Supprimer définitivement ${ids.length} audit${ids.length === 1 ? "" : "s"} sélectionné${ids.length === 1 ? "" : "s"} ?\n\nSeuls les audits cochés seront supprimés. Cette action est irréversible.`,
     );
     if (!confirmed) return;
 
@@ -418,11 +432,14 @@ function AdminPage() {
     setError("");
     setNotice("");
     try {
-      const { deletedCount } = await deleteAdminAuditsInRange({ data: { from, to } });
+      const { deletedIds } = await deleteAdminAudits({ data: { ids } });
+      setSelectedAuditIds([]);
       setSelected(null);
       setOffset(0);
       setNotice(
-        `${deletedCount} audit${deletedCount === 1 ? "" : "s"} supprimé${deletedCount === 1 ? "" : "s"} de la période choisie.`,
+        deletedIds.length
+          ? `${deletedIds.length} audit${deletedIds.length === 1 ? "" : "s"} supprimé${deletedIds.length === 1 ? "" : "s"}.`
+          : "Aucun audit sélectionné n’existe encore.",
       );
       try {
         const data = await getAdminDashboard({
@@ -440,7 +457,7 @@ function AdminPage() {
       setError(
         deleteError instanceof Error
           ? deleteError.message
-          : "Impossible de supprimer les audits de cette période.",
+          : "Impossible de supprimer les audits sélectionnés.",
       );
     } finally {
       setLoading(false);
@@ -450,19 +467,18 @@ function AdminPage() {
   const visibleItems = dashboard?.section === section ? dashboard.items : [];
   const totalItems = dashboard?.section === section ? dashboard.totalItems : 0;
   const pageSize = dashboard?.pageSize ?? 50;
-  const auditDeletionCount = dashboard?.section === "audits" ? dashboard.auditDeletionCount : 0;
+  const visibleAuditIds =
+    section === "audits"
+      ? visibleItems
+          .filter((item): item is AdminAuditItem => !("source" in item))
+          .map((item) => item.id)
+      : [];
+  const allVisibleAuditsSelected =
+    visibleAuditIds.length > 0 && visibleAuditIds.every((id) => selectedAuditIds.includes(id));
   const hasActiveFilters =
     filters.search !== "" ||
-    (section === "audits" &&
-      (filters.auditStatus !== "all" || filters.auditFrom !== "" || filters.auditTo !== "")) ||
+    (section === "audits" && filters.auditStatus !== "all") ||
     (section === "messages" && (filters.messageSource !== "all" || filters.salesStatus !== "all"));
-  const hasAppliedAuditPeriod =
-    section === "audits" &&
-    filters.auditFrom !== "" &&
-    filters.auditTo !== "" &&
-    filters.auditFrom === auditFrom &&
-    filters.auditTo === auditTo;
-  const canDeleteAudits = section === "audits" && hasAppliedAuditPeriod && auditDeletionCount > 0;
   const completedAuditCount =
     (dashboard?.counts.successfulAudits ?? 0) + (dashboard?.counts.failedAudits ?? 0);
   const successRate =
@@ -638,7 +654,12 @@ function AdminPage() {
                 icon={CircleAlert}
                 tone="critical"
               />
-              <StatCard label="Messages reçus" value={dashboard?.counts.messages} icon={Mail} />
+              <StatCard
+                label="Messages non lus"
+                value={dashboard?.counts.unreadMessages}
+                icon={Mail}
+                tone={dashboard && dashboard.counts.unreadMessages > 0 ? "warning" : "neutral"}
+              />
               <StatCard
                 label="Taux de réussite"
                 value={successRate}
@@ -980,7 +1001,7 @@ function AdminPage() {
                     </h2>
                     <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
                       {section === "audits"
-                        ? `Les audits sont conservés ${AUDIT_RETENTION_DAYS} jours. Filtrez par période pour consulter ou supprimer des résultats.`
+                        ? `Les audits sont conservés ${AUDIT_RETENTION_DAYS} jours. Sélectionnez un ou plusieurs résultats pour les supprimer.`
                         : "Centralisez les demandes, notez vos échanges et faites avancer chaque opportunité."}
                     </p>
                   </div>
@@ -1018,23 +1039,29 @@ function AdminPage() {
                       />
                     </div>
                     {section === "audits" ? (
-                      <select
-                        aria-label="Filtrer les audits par statut"
-                        value={auditStatus}
-                        onChange={(event) => {
-                          const value = event.currentTarget.value;
-                          if (!isAuditStatusFilter(value)) return;
-                          setAuditStatus(value);
-                          applyFilters(search, value, messageSource);
-                        }}
-                        className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-52"
-                      >
-                        {AUDIT_STATUS_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
+                      <>
+                        <select
+                          aria-label="Filtrer les audits par statut"
+                          value={auditStatus}
+                          onChange={(event) => {
+                            const value = event.currentTarget.value;
+                            if (!isAuditStatusFilter(value)) return;
+                            setAuditStatus(value);
+                            applyFilters(search, value, messageSource);
+                          }}
+                          className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-52"
+                        >
+                          {AUDIT_STATUS_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                        <Button type="submit" variant="outline" disabled={loading}>
+                          <SlidersHorizontal className="size-4" />
+                          Filtrer
+                        </Button>
+                      </>
                     ) : (
                       <>
                         <select
@@ -1061,14 +1088,7 @@ function AdminPage() {
                             const value = event.currentTarget.value;
                             if (!isSalesStatusFilter(value)) return;
                             setSalesStatus(value);
-                            applyFilters(
-                              search,
-                              auditStatus,
-                              messageSource,
-                              auditFrom,
-                              auditTo,
-                              value,
-                            );
+                            applyFilters(search, auditStatus, messageSource, value);
                           }}
                           className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         >
@@ -1086,101 +1106,7 @@ function AdminPage() {
                     )}
                   </div>
 
-                  {section === "audits" ? (
-                    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                      <div
-                        role="group"
-                        aria-label="Période des audits"
-                        className="flex min-w-0 flex-col gap-1 rounded-3xl border border-line bg-surface px-4 py-2 shadow-border focus-within:ring-2 focus-within:ring-accent sm:flex-row sm:items-center sm:gap-3 sm:rounded-pill sm:py-0"
-                      >
-                        <span className="flex items-center gap-2 text-caption font-medium text-muted">
-                          <CalendarDays className="size-4 text-subtle" />
-                          Période
-                        </span>
-                        <span aria-hidden className="hidden h-5 w-px bg-line sm:block" />
-                        <label className="flex items-center gap-2 text-caption text-muted">
-                          <span className="w-5 shrink-0">Du</span>
-                          <input
-                            type="date"
-                            aria-label="Date de début des audits"
-                            max={auditTo || undefined}
-                            value={auditFrom}
-                            onChange={(event) => setAuditFrom(event.target.value)}
-                            className="h-10 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none sm:h-12 sm:w-36 sm:flex-none"
-                          />
-                        </label>
-                        <span aria-hidden className="hidden text-subtle sm:block">
-                          →
-                        </span>
-                        <label className="flex items-center gap-2 text-caption text-muted">
-                          <span className="w-5 shrink-0">Au</span>
-                          <input
-                            type="date"
-                            aria-label="Date de fin des audits"
-                            min={auditFrom || undefined}
-                            value={auditTo}
-                            onChange={(event) => setAuditTo(event.target.value)}
-                            className="h-10 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none sm:h-12 sm:w-36 sm:flex-none"
-                          />
-                        </label>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button type="submit" variant="outline" disabled={loading}>
-                          <SlidersHorizontal className="size-4" />
-                          Filtrer
-                        </Button>
-                        {hasActiveFilters ||
-                        search.trim() !== "" ||
-                        auditFrom !== "" ||
-                        auditTo !== "" ? (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            disabled={loading}
-                            onClick={() => {
-                              setSearch("");
-                              setAuditStatus("all");
-                              setMessageSource("all");
-                              setSalesStatus("all");
-                              setAuditFrom("");
-                              setAuditTo("");
-                              applyFilters("", "all", "all", "", "", "all");
-                            }}
-                          >
-                            Effacer
-                          </Button>
-                        ) : null}
-                        <span aria-hidden className="mx-1 hidden h-6 w-px bg-line lg:block" />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={loading || !canDeleteAudits}
-                          onClick={() => void removeAuditsForPeriod()}
-                          className="text-critical"
-                          title={
-                            canDeleteAudits
-                              ? undefined
-                              : "Appliquez d’abord une période avec le bouton Filtrer"
-                          }
-                          aria-label={`Supprimer les audits de la période, ${auditDeletionCount} au total`}
-                        >
-                          <Trash2 className="size-4" />
-                          Supprimer la période
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {section === "audits" ? (
-                    <p className="text-caption text-muted" aria-live="polite">
-                      {hasAppliedAuditPeriod
-                        ? `${new Intl.NumberFormat("fr-FR").format(auditDeletionCount)} audit${
-                            auditDeletionCount === 1 ? "" : "s"
-                          } dans la période · la suppression groupée est disponible.`
-                        : "Choisissez deux dates puis cliquez sur Filtrer pour activer la suppression groupée."}
-                    </p>
-                  ) : hasActiveFilters || search.trim() !== "" ? (
+                  {hasActiveFilters || search.trim() !== "" ? (
                     <div>
                       <Button
                         type="button"
@@ -1191,9 +1117,7 @@ function AdminPage() {
                           setAuditStatus("all");
                           setMessageSource("all");
                           setSalesStatus("all");
-                          setAuditFrom("");
-                          setAuditTo("");
-                          applyFilters("", "all", "all", "", "", "all");
+                          applyFilters("", "all", "all", "all");
                         }}
                       >
                         Effacer
@@ -1207,17 +1131,68 @@ function AdminPage() {
                   aria-busy={loading}
                 >
                   <div className="min-w-0 border-b border-line lg:border-b-0 lg:border-r">
+                    {section === "audits" ? (
+                      <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line bg-wash/20 px-4 py-2 sm:px-5">
+                        <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 text-sm text-muted">
+                          <input
+                            type="checkbox"
+                            aria-label="Sélectionner tous les audits de cette page"
+                            checked={allVisibleAuditsSelected}
+                            disabled={loading || visibleAuditIds.length === 0}
+                            onChange={(event) => {
+                              const shouldSelect = event.currentTarget.checked;
+                              setSelectedAuditIds((current) =>
+                                shouldSelect
+                                  ? [...new Set([...current, ...visibleAuditIds])]
+                                  : current.filter((id) => !visibleAuditIds.includes(id)),
+                              );
+                            }}
+                            className="size-4 shrink-0 accent-accent"
+                          />
+                          <span className="truncate">
+                            {selectedAuditIds.length
+                              ? `${selectedAuditIds.length} audit${selectedAuditIds.length === 1 ? "" : "s"} sélectionné${selectedAuditIds.length === 1 ? "" : "s"}`
+                              : "Tout sélectionner"}
+                          </span>
+                        </label>
+                        {selectedAuditIds.length ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={loading}
+                            onClick={() => void deleteSelectedAudits()}
+                            className="shrink-0 text-critical"
+                          >
+                            <Trash2 className="size-4" />
+                            Supprimer
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
                     <AdminList
                       section={section}
                       items={visibleItems}
                       selectedId={selected?.id ?? null}
-                      onSelect={setSelected}
+                      onSelect={selectItem}
+                      selectedAuditIds={selectedAuditIds}
+                      onToggleAudit={(id, checked) => {
+                        setSelectedAuditIds((current) =>
+                          checked
+                            ? [...current, id]
+                            : current.filter((selectedId) => selectedId !== id),
+                        );
+                      }}
                       loading={loading}
                       hasFilters={hasActiveFilters || search.trim() !== ""}
                     />
                   </div>
                   <div className="min-w-0">
-                    <AdminDetails item={selected} onSaveLead={saveLead} loading={loading} />
+                    <AdminDetails
+                      item={selected}
+                      onSaveLead={saveLead}
+                      onToggleRead={changeMessageRead}
+                      loading={loading}
+                    />
                   </div>
                 </div>
 
@@ -1355,6 +1330,8 @@ function AdminList({
   items,
   selectedId,
   onSelect,
+  selectedAuditIds,
+  onToggleAudit,
   loading,
   hasFilters,
 }: {
@@ -1362,6 +1339,8 @@ function AdminList({
   items: AdminItem[];
   selectedId: string | null;
   onSelect: (item: AdminItem) => void;
+  selectedAuditIds: string[];
+  onToggleAudit: (id: string, checked: boolean) => void;
   loading: boolean;
   hasFilters: boolean;
 }) {
@@ -1424,20 +1403,46 @@ function AdminList({
           ? `${item.email ?? "E-mail non renseigné"} · ${item.source === "contact" ? "Contact" : "Designer"}`
           : `${item.url ? "Audit par URL" : `${item.imageCount} capture${item.imageCount === 1 ? "" : "s"}`}`;
         const isSelected = selectedId === item.id;
+        const isAuditSelected = !isMessage && selectedAuditIds.includes(item.id);
 
         return (
-          <li key={`${isMessage ? "message" : "audit"}-${item.id}`}>
+          <li key={`${isMessage ? "message" : "audit"}-${item.id}`} className="flex items-stretch">
+            {!isMessage ? (
+              <label className="flex min-h-14 shrink-0 cursor-pointer items-center px-4 sm:px-5">
+                <input
+                  type="checkbox"
+                  checked={isAuditSelected}
+                  disabled={loading}
+                  aria-label={`Sélectionner l’audit ${title}`}
+                  onChange={(event) => onToggleAudit(item.id, event.currentTarget.checked)}
+                  className="size-4 accent-accent"
+                />
+              </label>
+            ) : null}
             <button
               type="button"
               onClick={() => onSelect(item)}
               aria-pressed={isSelected}
-              className={`w-full px-4 py-4 text-left transition-colors hover:bg-wash/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5 ${
+              className={`min-w-0 flex-1 px-4 py-4 text-left transition-colors hover:bg-wash/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5 ${
                 isSelected ? "bg-wash/60" : ""
               }`}
             >
               <span className="flex items-start justify-between gap-3">
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold">{title}</span>
+                  <span className="flex items-center gap-2">
+                    {isMessage && !item.read ? (
+                      <span
+                        className="size-2 shrink-0 rounded-full bg-accent"
+                        role="img"
+                        aria-label="Non lu"
+                      />
+                    ) : null}
+                    <span
+                      className={`block truncate text-sm ${isMessage && !item.read ? "font-bold" : "font-semibold"}`}
+                    >
+                      {title}
+                    </span>
+                  </span>
                   <span className="mt-1 block truncate text-caption text-muted">{subtitle}</span>
                 </span>
                 {isMessage ? (
@@ -1479,9 +1484,11 @@ const FINDING_SEVERITY_CLASSES: Record<FindingSeverity, string> = {
 function AdminDetails({
   item,
   onSaveLead,
+  onToggleRead,
   loading,
 }: {
   item: AdminItem | null;
+  onToggleRead: (item: AdminMessageItem, read: boolean) => Promise<void>;
   onSaveLead: (
     item: AdminMessageItem,
     salesStatus: AdminSalesStatus,
@@ -1603,14 +1610,26 @@ function AdminDetails({
               placeholder="Prochaine action, contexte, besoins…"
             />
           </label>
-          <Button
-            type="submit"
-            size="sm"
-            className="mt-3"
-            disabled={loading || (salesStatus === item.salesStatus && salesNote === item.salesNote)}
-          >
-            {loading ? "Enregistrement…" : "Enregistrer le suivi"}
-          </Button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              type="submit"
+              size="sm"
+              disabled={
+                loading || (salesStatus === item.salesStatus && salesNote === item.salesNote)
+              }
+            >
+              {loading ? "Enregistrement…" : "Enregistrer le suivi"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={loading}
+              onClick={() => void onToggleRead(item, !item.read)}
+            >
+              {item.read ? "Marquer comme non lu" : "Marquer comme lu"}
+            </Button>
+          </div>
         </form>
       </article>
     );

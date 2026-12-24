@@ -1,12 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { isAdminConfigValid } from "@/lib/admin-config";
-import {
-  AUDIT_DATE_TIME_ZONE,
-  AUDIT_RETENTION_DAYS,
-  deleteAuditsInDateRange,
-  isValidAuditDate,
-} from "@/lib/admin-audit-maintenance";
+import { AUDIT_RETENTION_DAYS, deleteAuditsByIds } from "@/lib/admin-audit-maintenance";
 import { getContactFormEnabled, setContactFormEnabled } from "@/lib/admin-workspace-settings";
 import { dbSource, getSql } from "@/lib/db";
 import type { AuditReport, SiteAudit } from "@/lib/audit-types";
@@ -36,33 +31,26 @@ const UpdateAdminLeadSchema = z.object({
   salesStatus: z.enum(["new", "contacted", "qualified", "won", "lost"]),
   salesNote: z.string().max(2_000),
 });
-const AuditDateFilterSchema = z
-  .string()
-  .refine((value) => value === "" || isValidAuditDate(value), "Date invalide.");
-const DashboardSchema = z
-  .object({
-    section: z.enum(["audits", "messages"]).default("audits"),
-    offset: z.number().int().min(0).max(100_000).default(0),
-    search: z.string().trim().max(120).default(""),
-    auditStatus: z.enum(["all", "pending", "succeeded", "failed"]).default("all"),
-    messageSource: z.enum(["all", "contact", "designer"]).default("all"),
-    salesStatus: z.enum(["all", "new", "contacted", "qualified", "won", "lost"]).default("all"),
-    auditFrom: AuditDateFilterSchema.default(""),
-    auditTo: AuditDateFilterSchema.default(""),
-  })
-  .refine(({ auditFrom, auditTo }) => !auditFrom || !auditTo || auditFrom <= auditTo, {
-    message: "La date de début doit précéder la date de fin.",
-    path: ["auditTo"],
-  });
-const DeleteAdminAuditsSchema = z
-  .object({
-    from: z.string().refine(isValidAuditDate, "Date de début invalide."),
-    to: z.string().refine(isValidAuditDate, "Date de fin invalide."),
-  })
-  .refine(({ from, to }) => from <= to, {
-    message: "La date de début doit précéder la date de fin.",
-    path: ["to"],
-  });
+const SetMessageReadSchema = z.object({
+  id: z.string().min(1).max(120),
+  source: z.enum(["contact", "designer"]),
+  read: z.boolean(),
+});
+const DashboardSchema = z.object({
+  section: z.enum(["audits", "messages"]).default("audits"),
+  offset: z.number().int().min(0).max(100_000).default(0),
+  search: z.string().trim().max(120).default(""),
+  auditStatus: z.enum(["all", "pending", "succeeded", "failed"]).default("all"),
+  messageSource: z.enum(["all", "contact", "designer"]).default("all"),
+  salesStatus: z.enum(["all", "new", "contacted", "qualified", "won", "lost"]).default("all"),
+});
+const DeleteAdminAuditsSchema = z.object({
+  ids: z
+    .array(z.string().trim().min(1).max(120))
+    .min(1, "Sélectionnez au moins un audit à supprimer.")
+    .max(PAGE_SIZE, `Vous ne pouvez sélectionner que ${PAGE_SIZE} audits à la fois.`)
+    .refine((ids) => new Set(ids).size === ids.length, "La sélection contient des doublons."),
+});
 
 export type AdminAuditItem = {
   id: string;
@@ -88,6 +76,7 @@ export type AdminMessageItem = {
   designerId: string | null;
   salesStatus: AdminSalesStatus;
   salesNote: string;
+  read: boolean;
   createdAt: string;
 };
 
@@ -100,12 +89,12 @@ export type AdminDashboardData = {
     pendingAudits: number;
     failedAudits: number;
     messages: number;
+    unreadMessages: number;
   };
   section: "audits" | "messages";
   offset: number;
   pageSize: number;
   totalItems: number;
-  auditDeletionCount: number;
   items: AdminAuditItem[] | AdminMessageItem[];
 };
 
@@ -354,7 +343,7 @@ export const logoutAdmin = createServerFn({ method: "POST" }).handler(async () =
   return { authenticated: false };
 });
 
-export const deleteAdminAuditsInRange = createServerFn({ method: "POST" })
+export const deleteAdminAudits = createServerFn({ method: "POST" })
   .validator((input: unknown) => DeleteAdminAuditsSchema.parse(input))
   .handler(async ({ data }) => {
     await assertSameSite();
@@ -362,8 +351,8 @@ export const deleteAdminAuditsInRange = createServerFn({ method: "POST" })
     const { setResponseHeader } = await import("@tanstack/react-start/server");
     setResponseHeader("Cache-Control", "private, no-store");
     const sql = await getSql();
-    const deletedCount = await deleteAuditsInDateRange(sql.query, data.from, data.to);
-    return { deletedCount };
+    const deletedAudits = await deleteAuditsByIds(sql.query, data.ids);
+    return { deletedIds: deletedAudits.map((audit) => audit.id) };
   });
 
 export const updateAdminLead = createServerFn({ method: "POST" })
@@ -392,6 +381,40 @@ export const updateAdminLead = createServerFn({ method: "POST" })
     return { ...data };
   });
 
+export const setAdminMessageRead = createServerFn({ method: "POST" })
+  .validator((input: unknown) => SetMessageReadSchema.parse(input))
+  .handler(async ({ data }) => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const sql = await getSql();
+    // Marquer « lu » ne touche que les messages encore non lus : l'horodatage de la
+    // première lecture est conservé et l'appel est sans effet s'il est répété.
+    const updated =
+      data.source === "contact"
+        ? await sql`
+            update contact_requests
+            set read_at = case when ${data.read}::boolean then coalesce(read_at, now()) else null end
+            where id = ${data.id}
+            returning id
+          `
+        : await sql`
+            update designer_contact_requests
+            set read_at = case when ${data.read}::boolean then coalesce(read_at, now()) else null end
+            where id = ${data.id}
+            returning id
+          `;
+    if (updated.length === 0) throw new Error("Ce message n’existe plus.");
+    const [counts] = await sql<{ unread: number }>`
+      select (
+        (select count(*) from contact_requests where read_at is null) +
+        (select count(*) from designer_contact_requests where read_at is null)
+      )::int as unread
+    `;
+    return { id: data.id, read: data.read, unreadMessages: counts?.unread ?? 0 };
+  });
+
 export const getAdminDashboard = createServerFn({ method: "GET" })
   .validator((input: unknown) => DashboardSchema.parse(input))
   .handler(async ({ data }): Promise<AdminDashboardData> => {
@@ -408,6 +431,7 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       pending_audits: number;
       failed_audits: number;
       messages: number;
+      unread_messages: number;
     }>`
       select
         (select count(*)::int from audit_requests) as audits,
@@ -417,7 +441,11 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         (
           (select count(*) from contact_requests) +
           (select count(*) from designer_contact_requests)
-        )::int as messages
+        )::int as messages,
+        (
+          (select count(*) from contact_requests where read_at is null) +
+          (select count(*) from designer_contact_requests where read_at is null)
+        )::int as unread_messages
     `;
 
     if (data.section === "audits") {
@@ -426,36 +454,12 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         select count(*)::int as total
         from audit_requests
         where (${data.auditStatus}::text = 'all' or status = ${data.auditStatus}::text)
-          and created_at >= coalesce(
-            nullif(${data.auditFrom}::text, '')::date::timestamp
-              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
-            '-infinity'::timestamptz
-          )
-          and created_at < coalesce(
-            (nullif(${data.auditTo}::text, '')::date + interval '1 day')
-              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
-            'infinity'::timestamptz
-          )
           and (
             ${search}::text = ''
             or position(${search} in lower(coalesce(product_name, ''))) > 0
             or position(${search} in lower(coalesce(url, ''))) > 0
             or position(${search} in lower(coalesce(error_kind, ''))) > 0
             or position(${search} in lower(coalesce(id, ''))) > 0
-          )
-      `;
-      const [auditDeletionPreview] = await sql<{ total: number }>`
-        select count(*)::int as total
-        from audit_requests
-        where created_at >= coalesce(
-            nullif(${data.auditFrom}::text, '')::date::timestamp
-              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
-            '-infinity'::timestamptz
-          )
-          and created_at < coalesce(
-            (nullif(${data.auditTo}::text, '')::date + interval '1 day')
-              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
-            'infinity'::timestamptz
           )
       `;
       const items = await sql<{
@@ -476,16 +480,6 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
           error_kind, error_message, created_at::text
         from audit_requests
         where (${data.auditStatus}::text = 'all' or status = ${data.auditStatus}::text)
-          and created_at >= coalesce(
-            nullif(${data.auditFrom}::text, '')::date::timestamp
-              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
-            '-infinity'::timestamptz
-          )
-          and created_at < coalesce(
-            (nullif(${data.auditTo}::text, '')::date + interval '1 day')
-              at time zone ${AUDIT_DATE_TIME_ZONE}::text,
-            'infinity'::timestamptz
-          )
           and (
             ${search}::text = ''
             or position(${search} in lower(coalesce(product_name, ''))) > 0
@@ -503,12 +497,12 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
           pendingAudits: counts?.pending_audits ?? 0,
           failedAudits: counts?.failed_audits ?? 0,
           messages: counts?.messages ?? 0,
+          unreadMessages: counts?.unread_messages ?? 0,
         },
         section: data.section,
         offset: data.offset,
         pageSize: PAGE_SIZE,
         totalItems: total?.total ?? 0,
-        auditDeletionCount: auditDeletionPreview?.total ?? 0,
         items: items.map((item) => ({
           id: item.id,
           url: item.url,
@@ -531,12 +525,12 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       select count(*)::int as total
       from (
         select id, 'contact'::text as source, name, email, message,
-          sales_status, sales_note,
+          sales_status, sales_note, read_at,
           null::text as designer_id, created_at
         from contact_requests
         union all
         select id, 'designer'::text as source, null::text as name, email, message,
-          sales_status, sales_note,
+          sales_status, sales_note, read_at,
           designer_id, created_at
         from designer_contact_requests
       ) as messages
@@ -560,16 +554,17 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       created_at: string;
       sales_status: AdminSalesStatus;
       sales_note: string;
+      read_at: string | null;
     }>`
-      select id, source, name, email, message, designer_id, sales_status, sales_note, created_at::text
+      select id, source, name, email, message, designer_id, sales_status, sales_note, read_at::text, created_at::text
       from (
         select id, 'contact'::text as source, name, email, message,
-          sales_status, sales_note,
+          sales_status, sales_note, read_at,
           null::text as designer_id, created_at
         from contact_requests
         union all
         select id, 'designer'::text as source, null::text as name, email, message,
-          sales_status, sales_note,
+          sales_status, sales_note, read_at,
           designer_id, created_at
         from designer_contact_requests
       ) as messages
@@ -592,12 +587,12 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         pendingAudits: counts?.pending_audits ?? 0,
         failedAudits: counts?.failed_audits ?? 0,
         messages: counts?.messages ?? 0,
+        unreadMessages: counts?.unread_messages ?? 0,
       },
       section: data.section,
       offset: data.offset,
       pageSize: PAGE_SIZE,
       totalItems: total?.total ?? 0,
-      auditDeletionCount: 0,
       items: items.map((item) => ({
         id: item.id,
         source: item.source,
@@ -607,6 +602,7 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         designerId: item.designer_id,
         salesStatus: item.sales_status,
         salesNote: item.sales_note,
+        read: item.read_at !== null,
         createdAt: item.created_at,
       })),
     };

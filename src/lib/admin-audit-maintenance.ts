@@ -1,5 +1,4 @@
 export const AUDIT_RETENTION_DAYS = 30;
-export const AUDIT_DATE_TIME_ZONE = "Europe/Paris";
 
 const CLEANUP_BATCH_SIZE = 500;
 const MAX_CLEANUP_BATCHES_PER_RUN = 20;
@@ -9,33 +8,15 @@ export type AdminAuditQuery = <T = Record<string, unknown>>(
   params?: unknown[],
 ) => Promise<T[]>;
 
-export function isValidAuditDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  if (Number(value.slice(0, 4)) < 1) return false;
-  const parsed = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
-export function isValidAuditDateRange(from: string, to: string) {
-  return isValidAuditDate(from) && isValidAuditDate(to) && from <= to;
-}
-
-export async function deleteAuditsInDateRange(query: AdminAuditQuery, from: string, to: string) {
-  if (!isValidAuditDateRange(from, to)) {
-    throw new Error("La période de suppression est invalide.");
+export async function deleteAuditsByIds(query: AdminAuditQuery, ids: string[]) {
+  if (ids.length === 0 || ids.some((id) => !id.trim())) {
+    throw new Error("Sélectionnez au moins un audit à supprimer.");
   }
 
-  const [result] = await query<{ deleted_count: number }>(
-    `with deleted as (
-      delete from audit_requests
-      where created_at >= ($1::date::timestamp at time zone '${AUDIT_DATE_TIME_ZONE}')
-        and created_at < (($2::date + interval '1 day') at time zone '${AUDIT_DATE_TIME_ZONE}')
-      returning 1
-    )
-    select count(*)::int as deleted_count from deleted`,
-    [from, to],
+  return query<{ id: string }>(
+    "delete from audit_requests where id = any($1::text[]) returning id",
+    [[...new Set(ids)]],
   );
-  return result?.deleted_count ?? 0;
 }
 
 /** Durée au-delà de laquelle un audit « en cours » est considéré comme interrompu. */
