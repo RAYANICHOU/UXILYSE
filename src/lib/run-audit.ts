@@ -475,6 +475,7 @@ Règles absolues :
 - Pas de conseils génériques (« améliorer l'accessibilité ») : chaque constat a un effet et une action design.
 - Sois juste : un produit soigné peut scorer haut ; un produit cassé doit être nommé comme tel.
 - Calibration du score global : 90+ exceptionnel, 75–89 professionnel solide, 60–74 utilisable avec lacunes, 40–59 problématique, <40 cassé.
+- Rédige tout en français correct, sans mot anglais (pas de « distractor », « low », « medium »). Les champs de rédaction sont de vraies phrases, jamais un simple niveau.
 - Jusqu'à 5 findings, uniquement des problèmes à traiter (severity "critical", "major" ou "minor"), chacun rattaché à une dimension pertinente. N'invente pas de problème pour atteindre 5 : s'il y en a moins, retourne uniquement ceux qui sont réellement observés. Les points forts vont dans "strengths", jamais dans "findings". Le plan d'action est construit par le serveur à partir des recommandations, ordonnées par impact divisé par effort.
 - category : EXACTEMENT l'un de ces 8 libellés français : "Proposition de valeur", "Hiérarchie visuelle", "Charge cognitive", "Guidage utilisateur", "Preuve sociale", "Accessibilité visuelle", "Engagement émotionnel", "Densité et richesse du contenu".
 - verdict : une phrase, ton de note interne, pas marketing.

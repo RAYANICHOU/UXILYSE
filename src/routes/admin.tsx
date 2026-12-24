@@ -76,7 +76,7 @@ const AUDIT_STATUS_OPTIONS = [
 ] as const;
 
 const MESSAGE_SOURCE_OPTIONS = [
-  { value: "all", label: "Toutes les demandes" },
+  { value: "all", label: "Tous les types" },
   { value: "contact", label: "Contacts" },
   { value: "designer", label: "Designers" },
 ] as const;
@@ -141,6 +141,25 @@ function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  // Sur mobile le détail s'ouvre en plein écran : on bloque le défilement de la page
+  // derrière et Échap ferme le panneau.
+  useEffect(() => {
+    if (!selected) return;
+    const isMobile = window.matchMedia("(max-width: 1023px)").matches;
+    const previousOverflow = document.body.style.overflow;
+    if (isMobile) document.body.style.overflow = "hidden";
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && window.matchMedia("(max-width: 1023px)").matches) {
+        setSelected(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [selected]);
 
   async function loadDashboard(
     nextSection: "audits" | "messages" = section === "settings" ? "audits" : section,
@@ -632,7 +651,7 @@ function AdminPage() {
           <>
             <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
               <StatCard
-                label={`Audits · conservation ${AUDIT_RETENTION_DAYS} j`}
+                label={`Audits · ${AUDIT_RETENTION_DAYS} j`}
                 value={dashboard?.counts.audits}
                 icon={Activity}
               />
@@ -668,9 +687,9 @@ function AdminPage() {
               />
             </div>
 
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="mb-5 flex items-center justify-between gap-2 sm:gap-3">
               <div
-                className="flex flex-wrap gap-2"
+                className="-mx-4 flex min-w-0 flex-1 gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden [&>button]:shrink-0"
                 role="tablist"
                 aria-label="Sections d’administration"
               >
@@ -698,7 +717,17 @@ function AdminPage() {
                   disabled={loading}
                 >
                   <Inbox className="size-4" />
-                  Prospects
+                  Messages
+                  {dashboard && dashboard.counts.unreadMessages > 0 ? (
+                    <span
+                      className={`grid min-w-5 place-items-center rounded-full px-1.5 text-[0.6875rem] font-semibold leading-5 ${
+                        section === "messages" ? "bg-bg/20 text-bg" : "bg-accent text-bg"
+                      }`}
+                      aria-label={`${dashboard.counts.unreadMessages} non lu${dashboard.counts.unreadMessages > 1 ? "s" : ""}`}
+                    >
+                      {dashboard.counts.unreadMessages}
+                    </span>
+                  ) : null}
                 </Button>
                 <Button
                   type="button"
@@ -721,9 +750,11 @@ function AdminPage() {
                   size="sm"
                   onClick={() => void loadDashboard(section, offset, filters)}
                   disabled={loading}
+                  aria-label="Actualiser"
+                  className="shrink-0 max-sm:size-11 max-sm:rounded-full max-sm:px-0"
                 >
                   <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
-                  Actualiser
+                  <span className="hidden sm:inline">Actualiser</span>
                 </Button>
               ) : null}
             </div>
@@ -759,7 +790,7 @@ function AdminPage() {
                 </div>
 
                 {adminSettings ? (
-                  <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)]">
+                  <div className="grid max-w-3xl items-start gap-5">
                     <details className="group rounded-3xl border border-line/70 bg-surface shadow-border">
                       <summary className="flex cursor-pointer list-none items-start gap-3 rounded-3xl p-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:p-8 [&::-webkit-details-marker]:hidden">
                         <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-wash text-accent">
@@ -997,12 +1028,12 @@ function AdminPage() {
                 <div className="flex flex-col gap-3 border-b border-line px-4 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
                   <div>
                     <h2 className="text-title font-semibold">
-                      {section === "audits" ? "Audits" : "Suivi commercial"}
+                      {section === "audits" ? "Audits" : "Messages"}
                     </h2>
                     <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
                       {section === "audits"
                         ? `Les audits sont conservés ${AUDIT_RETENTION_DAYS} jours. Sélectionnez un ou plusieurs résultats pour les supprimer.`
-                        : "Centralisez les demandes, notez vos échanges et faites avancer chaque opportunité."}
+                        : "Lisez les messages reçus, notez vos échanges et faites avancer chaque opportunité."}
                     </p>
                   </div>
                   <span className="inline-flex w-fit items-center gap-2 rounded-full bg-wash px-3 py-1.5 text-caption font-medium text-muted">
@@ -1049,7 +1080,7 @@ function AdminPage() {
                             setAuditStatus(value);
                             applyFilters(search, value, messageSource);
                           }}
-                          className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-52"
+                          className="h-12 w-full rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-52 sm:text-sm"
                         >
                           {AUDIT_STATUS_OPTIONS.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -1057,7 +1088,12 @@ function AdminPage() {
                             </option>
                           ))}
                         </select>
-                        <Button type="submit" variant="outline" disabled={loading}>
+                        <Button
+                          type="submit"
+                          variant="outline"
+                          disabled={loading}
+                          className="w-full sm:w-auto"
+                        >
                           <SlidersHorizontal className="size-4" />
                           Filtrer
                         </Button>
@@ -1065,7 +1101,7 @@ function AdminPage() {
                     ) : (
                       <>
                         <select
-                          aria-label="Filtrer les demandes par type"
+                          aria-label="Filtrer les messages par type"
                           value={messageSource}
                           onChange={(event) => {
                             const value = event.currentTarget.value;
@@ -1073,7 +1109,7 @@ function AdminPage() {
                             setMessageSource(value);
                             applyFilters(search, auditStatus, value);
                           }}
-                          className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          className="h-12 w-full rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:text-sm"
                         >
                           {MESSAGE_SOURCE_OPTIONS.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -1082,7 +1118,7 @@ function AdminPage() {
                           ))}
                         </select>
                         <select
-                          aria-label="Filtrer les prospects par étape commerciale"
+                          aria-label="Filtrer les messages par étape commerciale"
                           value={salesStatus}
                           onChange={(event) => {
                             const value = event.currentTarget.value;
@@ -1090,7 +1126,7 @@ function AdminPage() {
                             setSalesStatus(value);
                             applyFilters(search, auditStatus, messageSource, value);
                           }}
-                          className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          className="h-12 w-full rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:text-sm"
                         >
                           {SALES_STATUS_OPTIONS.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -1098,7 +1134,12 @@ function AdminPage() {
                             </option>
                           ))}
                         </select>
-                        <Button type="submit" variant="outline" disabled={loading}>
+                        <Button
+                          type="submit"
+                          variant="outline"
+                          disabled={loading}
+                          className="w-full sm:w-auto"
+                        >
                           <SlidersHorizontal className="size-4" />
                           Filtrer
                         </Button>
@@ -1186,7 +1227,26 @@ function AdminPage() {
                       hasFilters={hasActiveFilters || search.trim() !== ""}
                     />
                   </div>
-                  <div className="min-w-0">
+                  <div
+                    className={
+                      selected
+                        ? "fixed inset-0 z-50 min-w-0 overflow-y-auto overscroll-contain bg-surface pb-[env(safe-area-inset-bottom)] lg:static lg:z-auto lg:overflow-visible lg:pb-0"
+                        : "hidden min-w-0 lg:block"
+                    }
+                  >
+                    {selected ? (
+                      <div className="sticky top-0 z-10 flex items-center border-b border-line bg-surface/95 px-2 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSelected(null)}
+                        >
+                          <ChevronLeft className="size-4" />
+                          Retour à la liste
+                        </Button>
+                      </div>
+                    ) : null}
                     <AdminDetails
                       item={selected}
                       onSaveLead={saveLead}
@@ -1263,17 +1323,19 @@ function StatCard({
   }[tone];
 
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-line/70 bg-surface p-4 shadow-border sm:p-5">
-      <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${toneClass}`}>
-        <Icon className="size-5" aria-hidden="true" />
+    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-line/70 bg-surface p-3.5 shadow-border sm:p-5">
+      <span
+        className={`grid size-9 shrink-0 place-items-center rounded-xl sm:size-10 ${toneClass}`}
+      >
+        <Icon className="size-[18px] sm:size-5" aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <p className="text-2xl font-semibold tracking-tight tabular-nums">
+        <p className="text-xl font-semibold tracking-tight tabular-nums sm:text-2xl">
           {typeof value === "number"
             ? new Intl.NumberFormat("fr-FR").format(value)
             : (value ?? "—")}
         </p>
-        <p className="truncate text-caption text-muted">{label}</p>
+        <p className="line-clamp-2 text-caption leading-tight text-muted">{label}</p>
       </div>
     </div>
   );
@@ -1450,9 +1512,6 @@ function AdminList({
                     <span className="rounded-full bg-wash px-2.5 py-1 text-caption text-muted">
                       {SALES_STATUS_LABELS[item.salesStatus]}
                     </span>
-                    <span className="text-caption text-subtle">
-                      {item.source === "contact" ? "Contact" : "Designer"}
-                    </span>
                   </span>
                 ) : (
                   <AuditStatusBadge status={item.status} />
@@ -1590,7 +1649,7 @@ function AdminDetails({
                   setSalesStatus(event.currentTarget.value);
                 }
               }}
-              className="h-10 rounded-pill border border-line bg-surface px-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-11 rounded-pill border border-line bg-surface px-3 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent sm:text-sm"
             >
               {SALES_STATUS_OPTIONS.filter((option) => option.value !== "all").map((option) => (
                 <option key={option.value} value={option.value}>
@@ -1606,7 +1665,7 @@ function AdminDetails({
               value={salesNote}
               onChange={(event) => setSalesNote(event.target.value)}
               rows={4}
-              className="mt-2 w-full resize-y rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-ink outline-none placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent"
+              className="mt-2 w-full resize-y rounded-2xl border border-line bg-surface px-4 py-3 text-base text-ink sm:text-sm outline-none placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent"
               placeholder="Prochaine action, contexte, besoins…"
             />
           </label>

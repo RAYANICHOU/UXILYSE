@@ -15,7 +15,7 @@ export function Header() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
-    <header className="flex items-center justify-between px-4 py-4 sm:px-16 sm:py-5 lg:px-20">
+    <header className="flex items-center justify-between px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-16 sm:py-5 lg:px-20">
       <Link
         to="/"
         onClick={() => reset()}
@@ -32,12 +32,14 @@ export function Header() {
             <span className="hidden sm:inline">Nouvel audit</span>
           </Button>
         ) : null}
-        <Button asChild size="sm" className="mr-1">
-          <Link to="/designers">
-            <span className="hidden sm:inline">Nous contacter</span>
-            <span className="sm:hidden">Contact</span>
-          </Link>
-        </Button>
+        {pathname !== "/designers" ? (
+          <Button asChild size="sm" className="mr-1">
+            <Link to="/designers">
+              <span className="hidden sm:inline">Nous contacter</span>
+              <span className="sm:hidden">Contact</span>
+            </Link>
+          </Button>
+        ) : null}
         <ThemeToggle />
       </div>
     </header>

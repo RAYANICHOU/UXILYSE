@@ -41,6 +41,15 @@ const EVIDENCE_SOURCE_LABELS = {
   screenshot: "Capture de l’interface",
 } as const;
 
+/** Le modèle renvoie parfois « low / medium / high » à la place d'une vraie proposition. */
+const EFFORT_WORD = /^(low|medium|high|faible|moyen|moyenne|élevé|élevée|eleve)$/i;
+
+function distinctImprovement(finding: { improvement?: string; recommendation?: string }) {
+  const value = finding.improvement?.trim();
+  if (!value || value === finding.recommendation || EFFORT_WORD.test(value)) return "";
+  return value;
+}
+
 function normalizeDisplayedCategory(category: string) {
   const normalized = category.trim().toLowerCase();
   if (normalized === "ux/ui" || normalized === "ux" || normalized === "expérience utilisateur") {
@@ -121,7 +130,7 @@ function toClipboardContent(url: string | undefined, report: AuditReport) {
           item.why,
           item.impact,
           item.recommendation,
-          item.improvement,
+          distinctImprovement(item),
         ]),
       ],
     },
@@ -210,7 +219,6 @@ const FindingCard = memo(function FindingCard({
                 {EFFORT_LABELS[finding.effort]}
               </span>
             ) : null}
-            <span className="text-caption text-subtle">{finding.category}</span>
           </div>
           <h3 className="mt-3 text-title font-medium tracking-tight text-ink">{finding.title}</h3>
 
@@ -277,10 +285,10 @@ const FindingCard = memo(function FindingCard({
                   {finding.why}
                 </p>
               ) : null}
-              {finding.improvement && finding.improvement !== finding.recommendation ? (
+              {distinctImprovement(finding) ? (
                 <p className="text-sm leading-relaxed text-muted">
                   <span className="font-medium text-ink">Amélioration proposée · </span>
-                  {finding.improvement}
+                  {distinctImprovement(finding)}
                 </p>
               ) : null}
             </div>
@@ -494,11 +502,10 @@ export function Report() {
                                 {finding.recommendation}
                               </p>
                             ) : null}
-                            {finding.improvement &&
-                            finding.improvement !== finding.recommendation ? (
+                            {distinctImprovement(finding) ? (
                               <p>
                                 <strong>Amélioration proposée</strong>
-                                {finding.improvement}
+                                {distinctImprovement(finding)}
                               </p>
                             ) : null}
                           </div>

@@ -85,6 +85,7 @@ function ContactPage() {
                   Votre nom
                   <Input
                     autoComplete="name"
+                    enterKeyHint="next"
                     required
                     minLength={2}
                     maxLength={120}
@@ -115,10 +116,10 @@ function ContactPage() {
                     value={message}
                     onChange={(event) => setMessage(event.target.value)}
                     placeholder="Parlez-nous de votre projet et de vos besoins…"
-                    className="w-full resize-y rounded-xl bg-bg px-4 py-3 text-sm text-ink shadow-border outline-none placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                    className="w-full resize-y rounded-xl bg-bg px-4 py-3 text-base text-ink shadow-border sm:text-sm outline-none placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   />
                 </label>
-                <Button type="submit" className="mt-1 w-full sm:w-fit" disabled={sending}>
+                <Button type="submit" size="lg" className="mt-1 w-full sm:w-fit" disabled={sending}>
                   {sending ? "Envoi…" : "Envoyer le message"}
                   <ArrowRight className="size-4" />
                 </Button>
