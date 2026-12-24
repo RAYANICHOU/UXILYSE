@@ -29,6 +29,11 @@ export const createContactRequest = createServerFn({ method: "POST" })
       throw new Error("Le formulaire de contact est temporairement en maintenance.");
     }
 
+    const { isRateLimited, CONTACT_RULES } = await import("./rate-limit.server");
+    if (await isRateLimited(sql.query, CONTACT_RULES)) {
+      throw new Error("Trop de messages envoyés. Réessayez dans une heure.");
+    }
+
     const id = crypto.randomUUID();
     await sql`
       insert into contact_requests (id, name, email, message)

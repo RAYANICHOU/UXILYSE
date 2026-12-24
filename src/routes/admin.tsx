@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowLeft,
   Bot,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -994,29 +995,29 @@ function AdminPage() {
                     event.preventDefault();
                     applyFilters();
                   }}
-                  className="flex flex-col gap-3 border-b border-line bg-wash/20 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:px-6"
+                  className="flex flex-col gap-3 border-b border-line bg-wash/20 p-4 sm:px-6"
                 >
-                  <div className="relative min-w-0 flex-1 sm:min-w-56">
-                    <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-subtle" />
-                    <Input
-                      aria-label={
-                        section === "audits"
-                          ? "Rechercher dans les audits"
-                          : "Rechercher dans les messages"
-                      }
-                      placeholder={
-                        section === "audits"
-                          ? "Nom du produit, URL ou erreur…"
-                          : "Nom, e-mail ou contenu du message…"
-                      }
-                      maxLength={120}
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      className="pl-11"
-                    />
-                  </div>
-                  {section === "audits" ? (
-                    <>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <div className="relative min-w-0 flex-1">
+                      <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-subtle" />
+                      <Input
+                        aria-label={
+                          section === "audits"
+                            ? "Rechercher dans les audits"
+                            : "Rechercher dans les messages"
+                        }
+                        placeholder={
+                          section === "audits"
+                            ? "Nom du produit, URL ou erreur…"
+                            : "Nom, e-mail ou contenu du message…"
+                        }
+                        maxLength={120}
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        className="pl-11"
+                      />
+                    </div>
+                    {section === "audits" ? (
                       <select
                         aria-label="Filtrer les audits par statut"
                         value={auditStatus}
@@ -1026,7 +1027,7 @@ function AdminPage() {
                           setAuditStatus(value);
                           applyFilters(search, value, messageSource);
                         }}
-                        className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-52"
                       >
                         {AUDIT_STATUS_OPTIONS.map((option) => (
                           <option key={option.value} value={option.value}>
@@ -1034,122 +1035,170 @@ function AdminPage() {
                           </option>
                         ))}
                       </select>
-                      <label className="flex min-w-0 flex-1 items-center gap-2 text-caption text-muted sm:min-w-48">
-                        <span className="shrink-0">Du</span>
-                        <Input
-                          type="date"
-                          aria-label="Date de début des audits"
-                          max={auditTo || undefined}
-                          value={auditFrom}
-                          onChange={(event) => setAuditFrom(event.target.value)}
-                          className="min-w-0 px-3"
-                        />
-                      </label>
-                      <label className="flex min-w-0 flex-1 items-center gap-2 text-caption text-muted sm:min-w-48">
-                        <span className="shrink-0">Au</span>
-                        <Input
-                          type="date"
-                          aria-label="Date de fin des audits"
-                          min={auditFrom || undefined}
-                          value={auditTo}
-                          onChange={(event) => setAuditTo(event.target.value)}
-                          className="min-w-0 px-3"
-                        />
-                      </label>
-                    </>
-                  ) : (
-                    <>
-                      <select
-                        aria-label="Filtrer les demandes par type"
-                        value={messageSource}
-                        onChange={(event) => {
-                          const value = event.currentTarget.value;
-                          if (!isMessageSourceFilter(value)) return;
-                          setMessageSource(value);
-                          applyFilters(search, auditStatus, value);
-                        }}
-                        className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                      >
-                        {MESSAGE_SOURCE_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label="Filtrer les prospects par étape commerciale"
-                        value={salesStatus}
-                        onChange={(event) => {
-                          const value = event.currentTarget.value;
-                          if (!isSalesStatusFilter(value)) return;
-                          setSalesStatus(value);
-                          applyFilters(
-                            search,
-                            auditStatus,
-                            messageSource,
-                            auditFrom,
-                            auditTo,
-                            value,
-                          );
-                        }}
-                        className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                      >
-                        {SALES_STATUS_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </>
-                  )}
-                  <Button type="submit" variant="outline" disabled={loading}>
-                    <SlidersHorizontal className="size-4" />
-                    Filtrer
-                  </Button>
-                  {hasAppliedAuditPeriod ? (
-                    <span className="text-caption text-muted">
-                      {new Intl.NumberFormat("fr-FR").format(auditDeletionCount)} audit
-                      {auditDeletionCount === 1 ? "" : "s"} dans la période
-                    </span>
-                  ) : null}
+                    ) : (
+                      <>
+                        <select
+                          aria-label="Filtrer les demandes par type"
+                          value={messageSource}
+                          onChange={(event) => {
+                            const value = event.currentTarget.value;
+                            if (!isMessageSourceFilter(value)) return;
+                            setMessageSource(value);
+                            applyFilters(search, auditStatus, value);
+                          }}
+                          className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        >
+                          {MESSAGE_SOURCE_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="Filtrer les prospects par étape commerciale"
+                          value={salesStatus}
+                          onChange={(event) => {
+                            const value = event.currentTarget.value;
+                            if (!isSalesStatusFilter(value)) return;
+                            setSalesStatus(value);
+                            applyFilters(
+                              search,
+                              auditStatus,
+                              messageSource,
+                              auditFrom,
+                              auditTo,
+                              value,
+                            );
+                          }}
+                          className="h-12 rounded-pill border border-line bg-surface px-4 text-sm text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        >
+                          {SALES_STATUS_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                        <Button type="submit" variant="outline" disabled={loading}>
+                          <SlidersHorizontal className="size-4" />
+                          Filtrer
+                        </Button>
+                      </>
+                    )}
+                  </div>
+
                   {section === "audits" ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={loading || !canDeleteAudits}
-                      onClick={() => void removeAuditsForPeriod()}
-                      className="text-critical"
-                      aria-label={`Supprimer les audits de la période, ${auditDeletionCount} au total`}
-                    >
-                      <Trash2 className="size-4" />
-                      Supprimer la période
-                    </Button>
+                    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                      <div
+                        role="group"
+                        aria-label="Période des audits"
+                        className="flex min-w-0 flex-col gap-1 rounded-3xl border border-line bg-surface px-4 py-2 shadow-border focus-within:ring-2 focus-within:ring-accent sm:flex-row sm:items-center sm:gap-3 sm:rounded-pill sm:py-0"
+                      >
+                        <span className="flex items-center gap-2 text-caption font-medium text-muted">
+                          <CalendarDays className="size-4 text-subtle" />
+                          Période
+                        </span>
+                        <span aria-hidden className="hidden h-5 w-px bg-line sm:block" />
+                        <label className="flex items-center gap-2 text-caption text-muted">
+                          <span className="w-5 shrink-0">Du</span>
+                          <input
+                            type="date"
+                            aria-label="Date de début des audits"
+                            max={auditTo || undefined}
+                            value={auditFrom}
+                            onChange={(event) => setAuditFrom(event.target.value)}
+                            className="h-10 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none sm:h-12 sm:w-36 sm:flex-none"
+                          />
+                        </label>
+                        <span aria-hidden className="hidden text-subtle sm:block">
+                          →
+                        </span>
+                        <label className="flex items-center gap-2 text-caption text-muted">
+                          <span className="w-5 shrink-0">Au</span>
+                          <input
+                            type="date"
+                            aria-label="Date de fin des audits"
+                            min={auditFrom || undefined}
+                            value={auditTo}
+                            onChange={(event) => setAuditTo(event.target.value)}
+                            className="h-10 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none sm:h-12 sm:w-36 sm:flex-none"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button type="submit" variant="outline" disabled={loading}>
+                          <SlidersHorizontal className="size-4" />
+                          Filtrer
+                        </Button>
+                        {hasActiveFilters ||
+                        search.trim() !== "" ||
+                        auditFrom !== "" ||
+                        auditTo !== "" ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={loading}
+                            onClick={() => {
+                              setSearch("");
+                              setAuditStatus("all");
+                              setMessageSource("all");
+                              setSalesStatus("all");
+                              setAuditFrom("");
+                              setAuditTo("");
+                              applyFilters("", "all", "all", "", "", "all");
+                            }}
+                          >
+                            Effacer
+                          </Button>
+                        ) : null}
+                        <span aria-hidden className="mx-1 hidden h-6 w-px bg-line lg:block" />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={loading || !canDeleteAudits}
+                          onClick={() => void removeAuditsForPeriod()}
+                          className="text-critical"
+                          title={
+                            canDeleteAudits
+                              ? undefined
+                              : "Appliquez d’abord une période avec le bouton Filtrer"
+                          }
+                          aria-label={`Supprimer les audits de la période, ${auditDeletionCount} au total`}
+                        >
+                          <Trash2 className="size-4" />
+                          Supprimer la période
+                        </Button>
+                      </div>
+                    </div>
                   ) : null}
-                  {section === "audits" && !hasAppliedAuditPeriod ? (
-                    <span className="text-caption text-muted">
-                      La suppression groupée nécessite deux dates appliquées.
-                    </span>
-                  ) : null}
-                  {hasActiveFilters ||
-                  search.trim() !== "" ||
-                  auditFrom !== "" ||
-                  auditTo !== "" ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={loading}
-                      onClick={() => {
-                        setSearch("");
-                        setAuditStatus("all");
-                        setMessageSource("all");
-                        setSalesStatus("all");
-                        setAuditFrom("");
-                        setAuditTo("");
-                        applyFilters("", "all", "all", "", "", "all");
-                      }}
-                    >
-                      Effacer
-                    </Button>
+
+                  {section === "audits" ? (
+                    <p className="text-caption text-muted" aria-live="polite">
+                      {hasAppliedAuditPeriod
+                        ? `${new Intl.NumberFormat("fr-FR").format(auditDeletionCount)} audit${
+                            auditDeletionCount === 1 ? "" : "s"
+                          } dans la période · la suppression groupée est disponible.`
+                        : "Choisissez deux dates puis cliquez sur Filtrer pour activer la suppression groupée."}
+                    </p>
+                  ) : hasActiveFilters || search.trim() !== "" ? (
+                    <div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={loading}
+                        onClick={() => {
+                          setSearch("");
+                          setAuditStatus("all");
+                          setMessageSource("all");
+                          setSalesStatus("all");
+                          setAuditFrom("");
+                          setAuditTo("");
+                          applyFilters("", "all", "all", "", "", "all");
+                        }}
+                      >
+                        Effacer
+                      </Button>
+                    </div>
                   ) : null}
                 </form>
 

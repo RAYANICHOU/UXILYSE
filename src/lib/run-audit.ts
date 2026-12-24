@@ -810,6 +810,17 @@ export const runAudit = createServerFn({ method: "POST" })
     const id = crypto.randomUUID();
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
+
+    const { isRateLimited, AUDIT_RULES } = await import("./rate-limit.server");
+    if (await isRateLimited(sql.query, AUDIT_RULES)) {
+      return {
+        ok: false,
+        errorKind: "unavailable",
+        error:
+          "Trop d'analyses ont été lancées depuis votre connexion. Patientez quelques minutes avant de réessayer.",
+      };
+    }
+
     await sql`
       insert into audit_requests (id, url, image_count, status)
       values (

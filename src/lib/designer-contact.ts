@@ -21,6 +21,12 @@ export const createDesignerContactRequest = createServerFn({ method: "POST" })
 
     const id = crypto.randomUUID();
     const sql = await getSql();
+
+    const { isRateLimited, CONTACT_RULES } = await import("./rate-limit.server");
+    if (await isRateLimited(sql.query, CONTACT_RULES)) {
+      throw new Error("Trop de messages envoyés. Réessayez dans une heure.");
+    }
+
     await sql`
       insert into designer_contact_requests (id, user_id, session_id, designer_id, email, message)
       values (${id}, null, null, ${data.designerId}, ${data.email}, ${data.message})

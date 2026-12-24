@@ -125,6 +125,11 @@ export default defineConfig(({ command, isPreview }) => ({
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.
             serverDir: "./server",
+            // Un audit enchaîne chargement des pages + appels IA (jusqu'à ~95 s chacun) :
+            // sans durée explicite, la fonction peut être coupée en cours de route.
+            vercel: {
+              functions: { maxDuration: 120 },
+            },
           }),
         ]
       : []),

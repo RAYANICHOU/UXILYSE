@@ -1,5 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AUDIT_RETENTION_DAYS, pruneExpiredAudits } from "@/lib/admin-audit-maintenance";
+import {
+  AUDIT_RETENTION_DAYS,
+  failStalePendingAudits,
+  pruneExpiredAudits,
+} from "@/lib/admin-audit-maintenance";
 
 export const Route = createFileRoute("/api/cron/prune-audits")({
   server: {
@@ -22,9 +26,13 @@ export const Route = createFileRoute("/api/cron/prune-audits")({
           const { getSql } = await import("@/lib/db");
           const sql = await getSql();
           const result = await pruneExpiredAudits(sql.query);
+          const { pruneRateLimits } = await import("@/lib/rate-limit");
+          await pruneRateLimits(sql.query);
+          const staleFailed = await failStalePendingAudits(sql.query);
           return Response.json({
             success: true,
             retentionDays: AUDIT_RETENTION_DAYS,
+            staleFailed,
             ...result,
           });
         } catch (error) {

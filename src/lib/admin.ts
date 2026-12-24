@@ -274,6 +274,11 @@ export const loginAdmin = createServerFn({ method: "POST" })
       );
     }
 
+    const { isRateLimited, LOGIN_RULES } = await import("./rate-limit.server");
+    if (await isRateLimited((await getSql()).query, LOGIN_RULES)) {
+      throw new Error("Trop de tentatives de connexion. Réessayez dans 15 minutes.");
+    }
+
     if (!(await credentialMatches(data.username, data.password))) {
       throw new Error("Mot de passe incorrect.");
     }

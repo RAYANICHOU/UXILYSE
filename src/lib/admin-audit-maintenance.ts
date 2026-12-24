@@ -38,6 +38,24 @@ export async function deleteAuditsInDateRange(query: AdminAuditQuery, from: stri
   return result?.deleted_count ?? 0;
 }
 
+/** Durée au-delà de laquelle un audit « en cours » est considéré comme interrompu. */
+export const STALE_PENDING_MINUTES = 10;
+
+/** Marque comme échoués les audits restés « en cours » (fonction coupée avant la fin). */
+export async function failStalePendingAudits(query: AdminAuditQuery) {
+  const rows = await query<{ id: string }>(
+    `update audit_requests
+     set status = 'failed',
+       error_kind = 'timeout',
+       error_message = 'Analyse interrompue avant la fin (délai dépassé).'
+     where status = 'pending'
+       and created_at < current_timestamp - ($1::int * interval '1 minute')
+     returning id`,
+    [STALE_PENDING_MINUTES],
+  );
+  return rows.length;
+}
+
 export async function pruneExpiredAudits(query: AdminAuditQuery) {
   let deletedCount = 0;
 
