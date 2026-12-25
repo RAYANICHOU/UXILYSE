@@ -5,7 +5,6 @@
  */
 import { Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AuthGate } from "@/components/lumen/auth-gate";
 import { Dropzone } from "@/components/lumen/dropzone";
@@ -357,20 +356,7 @@ export function Landing() {
       </main>
 
       <footer className="border-t border-line/60 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:py-5">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-          <nav
-            aria-label="Liens de pied de page"
-            className="flex flex-wrap items-center gap-x-5 gap-y-1"
-          >
-            <Link
-              to="/designers"
-              className="inline-flex min-h-11 items-center text-caption text-muted transition-colors hover:text-ink"
-            >
-              Contact
-            </Link>
-          </nav>
-          <p className="text-caption text-subtle">Créé par Alex Kouassi</p>
-        </div>
+        <p className="text-center text-caption text-subtle">Créé par Alex Kouassi</p>
       </footer>
     </div>
   );
