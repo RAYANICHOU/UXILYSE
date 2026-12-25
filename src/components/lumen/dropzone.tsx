@@ -127,7 +127,14 @@ export function Dropzone() {
           )}
         >
           <ImagePlus className="size-4" strokeWidth={1.7} />
-          {busy ? "Préparation…" : "Ou déposez des captures d'écran"}
+          {busy ? (
+            "Préparation…"
+          ) : (
+            <>
+              <span className="sm:hidden">Ou ajoutez des captures d’écran</span>
+              <span className="hidden sm:inline">Ou déposez des captures d'écran</span>
+            </>
+          )}
         </button>
       )}
     </div>

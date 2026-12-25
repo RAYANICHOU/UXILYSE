@@ -3,7 +3,7 @@
  * Si un clic ou une saisie ne fonctionne plus, commencer ici avant de modifier
  * le moteur d'audit ou les composants UI génériques.
  */
-import { ArrowRight, Trash2 } from "lucide-react";
+import { ArrowRight, ClipboardPaste, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -48,6 +48,25 @@ export function Landing() {
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, [addImages]);
+
+  const [canPaste, setCanPaste] = useState(false);
+  useEffect(() => {
+    setCanPaste(typeof navigator !== "undefined" && !!navigator.clipboard?.readText);
+  }, []);
+
+  async function pasteFromClipboard() {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!text) {
+        toast.error("Le presse-papiers est vide.");
+        return;
+      }
+      setUrl(text);
+      urlInputRef.current?.focus();
+    } catch {
+      toast.error("Collage refusé. Collez le lien directement dans le champ.");
+    }
+  }
 
   async function submit(nextUrl?: string) {
     const selectedImages = useAuditStore.getState().images;
@@ -127,15 +146,27 @@ export function Landing() {
             className={`flex flex-col gap-3 sm:flex-row sm:items-center ${images.length > 0 ? "justify-center" : ""}`}
           >
             {images.length === 0 ? (
-              <div className="landing-search-sheen min-w-0 sm:flex-1">
+              <div className="landing-search-sheen relative min-w-0 sm:flex-1">
+                {!url && canPaste ? (
+                  <button
+                    type="button"
+                    onClick={() => void pasteFromClipboard()}
+                    aria-label="Coller le lien copié"
+                    className="absolute right-1.5 top-1/2 z-20 grid size-10 -translate-y-1/2 place-items-center rounded-full text-muted transition-colors hover:bg-wash hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-95"
+                  >
+                    <ClipboardPaste className="size-[18px]" strokeWidth={1.8} />
+                  </button>
+                ) : null}
                 <Input
                   ref={urlInputRef}
                   disabled={!ready}
-                  className="relative z-10 min-w-0 bg-transparent shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:flex-1"
+                  className="relative z-10 min-w-0 bg-transparent pr-12 shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:flex-1"
                   value={url}
                   onChange={(event) => setUrl(event.target.value)}
                   placeholder="https://votre-produit.com"
                   inputMode="url"
+                  enterKeyHint="go"
+                  autoComplete="url"
                   autoCapitalize="off"
                   autoCorrect="off"
                   spellCheck={false}
@@ -175,7 +206,7 @@ export function Landing() {
                 void submit(sample.url);
               }}
               disabled={!ready || images.length > 0}
-              className="h-11 rounded-pill px-4 text-sm text-ink transition-colors duration-150 hover:bg-wash focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40"
+              className="h-11 rounded-pill bg-surface/60 px-5 text-sm text-ink shadow-border transition-[background-color,transform] duration-150 hover:bg-wash active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40"
             >
               {sample.label}
             </button>
@@ -271,7 +302,7 @@ export function Landing() {
         </section>
       </main>
 
-      <footer className="border-t border-line/60 px-5 py-4 sm:py-5">
+      <footer className="border-t border-line/60 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:py-5">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
           <nav
             aria-label="Liens de pied de page"

@@ -71,20 +71,20 @@ const EMPTY_FILTERS: DashboardFilters = {
 };
 
 const AUDIT_STATUS_OPTIONS = [
-  { value: "all", label: "Tous les statuts" },
+  { value: "all", label: "Tous statuts" },
   { value: "pending", label: "En cours" },
   { value: "succeeded", label: "Terminés" },
   { value: "failed", label: "En échec" },
 ] as const;
 
 const MESSAGE_SOURCE_OPTIONS = [
-  { value: "all", label: "Tous les types" },
+  { value: "all", label: "Tous types" },
   { value: "contact", label: "Contacts" },
   { value: "designer", label: "Designers" },
 ] as const;
 
 const SALES_STATUS_OPTIONS: { value: "all" | AdminSalesStatus; label: string }[] = [
-  { value: "all", label: "Toutes les étapes" },
+  { value: "all", label: "Toutes étapes" },
   { value: "new", label: "À traiter" },
   { value: "contacted", label: "Contacté" },
   { value: "qualified", label: "Qualifié" },
@@ -1046,18 +1046,20 @@ function AdminPage() {
                 aria-labelledby={section === "audits" ? "admin-tab-audits" : "admin-tab-messages"}
                 className="overflow-hidden rounded-3xl border border-line/70 bg-surface shadow-border"
               >
-                <div className="flex flex-col gap-3 border-b border-line px-4 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+                <div className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:py-5">
                   <div>
                     <h2 className="text-title font-semibold">
                       {section === "audits" ? "Audits" : "Messages"}
                     </h2>
-                    <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
+                    <p className="mt-1 hidden max-w-2xl text-sm leading-relaxed text-muted sm:block">
                       {section === "audits"
                         ? `Les audits sont conservés ${AUDIT_RETENTION_DAYS} jours. Sélectionnez un ou plusieurs résultats pour les supprimer.`
                         : "Lisez les messages reçus, notez vos échanges et faites avancer chaque opportunité."}
                     </p>
                   </div>
-                  <span className="inline-flex w-fit items-center gap-2 rounded-full bg-wash px-3 py-1.5 text-caption font-medium text-muted">
+                  <span
+                    className={`w-fit items-center gap-2 rounded-full bg-wash px-3 py-1.5 text-caption font-medium text-muted sm:inline-flex ${section === "audits" ? "hidden" : "inline-flex"}`}
+                  >
                     <span className="size-1.5 rounded-full bg-accent" />
                     {totalItems} résultat{totalItems === 1 ? "" : "s"}
                   </span>
@@ -1081,8 +1083,8 @@ function AdminPage() {
                         }
                         placeholder={
                           section === "audits"
-                            ? "Nom du produit, URL ou erreur…"
-                            : "Nom, e-mail ou contenu du message…"
+                            ? "Produit, URL ou erreur…"
+                            : "Nom, e-mail ou message…"
                         }
                         maxLength={120}
                         value={search}
@@ -1103,7 +1105,7 @@ function AdminPage() {
                             setAuditStatus(value);
                             applyFilters(search, value, messageSource);
                           }}
-                          className="h-12 min-w-0 flex-1 rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-52 sm:flex-none sm:text-sm"
+                          className="h-12 min-w-0 flex-1 rounded-pill border border-line bg-surface px-3 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-52 sm:flex-none sm:text-sm"
                         >
                           {AUDIT_STATUS_OPTIONS.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -1132,7 +1134,7 @@ function AdminPage() {
                             setMessageSource(value);
                             applyFilters(search, auditStatus, value);
                           }}
-                          className="h-12 min-w-0 flex-1 rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:flex-none sm:text-sm"
+                          className="h-12 min-w-0 flex-1 rounded-pill border border-line bg-surface px-3 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:flex-none sm:text-sm"
                         >
                           {MESSAGE_SOURCE_OPTIONS.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -1149,7 +1151,7 @@ function AdminPage() {
                             setSalesStatus(value);
                             applyFilters(search, auditStatus, messageSource, value);
                           }}
-                          className="h-12 min-w-0 flex-1 rounded-pill border border-line bg-surface px-4 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:flex-none sm:text-sm"
+                          className="h-12 min-w-0 flex-1 rounded-pill border border-line bg-surface px-3 text-base text-ink shadow-border outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:flex-none sm:text-sm"
                         >
                           {SALES_STATUS_OPTIONS.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -1525,7 +1527,7 @@ function SelectMark({ state }: { state: boolean | "mixed" }) {
 function AuditStatusBadge({ status }: { status: AdminAuditItem["status"] }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-caption font-medium ${AUDIT_STATUS_CLASSES[status]}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-caption font-medium ${AUDIT_STATUS_CLASSES[status]}`}
     >
       {AUDIT_STATUS_LABELS[status]}
     </span>
@@ -1694,7 +1696,7 @@ function AdminList({
                     <span className="mt-1 block truncate text-caption text-muted">{subtitle}</span>
                   </span>
                   {isMessage ? (
-                    <span className="rounded-full bg-wash px-2.5 py-1 text-caption text-muted">
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-wash px-2.5 py-1 text-caption text-muted">
                       {SALES_STATUS_LABELS[item.salesStatus]}
                     </span>
                   ) : (

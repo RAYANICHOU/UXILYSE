@@ -57,7 +57,7 @@ function ContactPage() {
   return (
     <div className="min-h-dvh bg-bg text-ink">
       <Header />
-      <main className="contact-page mx-auto max-w-2xl px-4 pb-16 pt-5 sm:px-8 sm:pb-24 sm:pt-14">
+      <main className="contact-page mx-auto max-w-2xl px-4 pb-[max(4rem,calc(1.5rem+env(safe-area-inset-bottom)))] pt-5 sm:px-8 sm:pb-24 sm:pt-14">
         <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted hover:text-ink">
           <ArrowLeft className="size-4" /> Retour à l'audit
         </Link>
@@ -85,6 +85,7 @@ function ContactPage() {
                   Votre nom
                   <Input
                     autoComplete="name"
+                    autoCapitalize="words"
                     enterKeyHint="next"
                     required
                     minLength={2}
@@ -98,6 +99,9 @@ function ContactPage() {
                   Votre adresse e-mail
                   <Input
                     type="email"
+                    inputMode="email"
+                    autoCapitalize="off"
+                    enterKeyHint="next"
                     autoComplete="email"
                     required
                     maxLength={320}

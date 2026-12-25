@@ -21,6 +21,8 @@ function AppShell() {
         <Outlet />
         <Toaster
           position="top-center"
+          offset={{ top: "max(1rem, env(safe-area-inset-top))" }}
+          mobileOffset={{ top: "max(0.75rem, env(safe-area-inset-top))", left: 16, right: 16 }}
           toastOptions={{
             className:
               "!bg-ink !text-bg !border-0 !rounded-full !px-4 !py-3 !shadow-[var(--shadow-soft)] !text-sm",
@@ -43,7 +45,13 @@ export const Route = createRootRoute({
         content:
           "Uxilyse audite l'UX et l'UI de n'importe quel site ou application, à partir d'un lien ou de captures d'écran.",
       },
-      { name: "theme-color", content: "#f5f5f7" },
+      { name: "theme-color", content: "#f5f5f7", media: "(prefers-color-scheme: light)" },
+      { name: "theme-color", content: "#080d18", media: "(prefers-color-scheme: dark)" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: APP_NAME },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
+      { name: "format-detection", content: "telephone=no" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },

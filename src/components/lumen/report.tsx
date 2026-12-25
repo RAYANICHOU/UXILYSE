@@ -352,7 +352,7 @@ export function Report() {
   }
 
   return (
-    <main className="report-document mx-auto max-w-4xl px-5 pb-24 pt-3 sm:px-8">
+    <main className="report-document mx-auto max-w-4xl px-5 pb-36 pt-3 sm:px-8 sm:pb-24">
       <article className="pdf-report" aria-label="Rapport d’audit au format PDF">
         <header className="pdf-header">
           <div className="pdf-brand">
@@ -586,7 +586,7 @@ export function Report() {
             {hasSite ? ` · ${site.pages.length} pages analysées` : null}
           </p>
         </div>
-        <div className="no-print flex w-full items-center gap-2 sm:w-auto">
+        <div className="no-print hidden w-full items-center gap-2 sm:flex sm:w-auto">
           <Button variant="ghost" size="sm" onClick={copy} className="flex-1 gap-1.5 sm:flex-none">
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
             {copied ? "Copié" : "Copier"}
@@ -801,6 +801,19 @@ export function Report() {
           <Link to="/designers">Nous contacter</Link>
         </Button>
       </section>
+
+      <div className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:hidden">
+        <div className="mx-auto flex max-w-md gap-2">
+          <Button variant="outline" size="lg" onClick={copy} className="flex-1">
+            {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+            {copied ? "Copié" : "Copier"}
+          </Button>
+          <Button size="lg" onClick={() => void exportPdf()} className="flex-[1.4]">
+            <Download className="size-4" />
+            Exporter en PDF
+          </Button>
+        </div>
+      </div>
     </main>
   );
 }
