@@ -226,9 +226,11 @@ export function Header() {
             style={delay(links.length)}
             className="menu-item relative mt-auto font-display text-title leading-tight tracking-tight text-white/90"
           >
-            Voir clair,
+            Évaluez.
             <br />
-            agir juste<span className="text-[#7db7ff]">.</span>
+            Priorisez.
+            <br />
+            Améliorez<span className="text-[#7db7ff]">.</span>
           </p>
         </nav>
       </div>

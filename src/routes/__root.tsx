@@ -12,7 +12,7 @@ const APP_NAME = "Uxilyse";
 
 function AppShell() {
   return (
-    <html lang="fr" className="antialiased" data-theme="light">
+    <html lang="fr" className="antialiased" data-theme="dark" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
@@ -48,13 +48,19 @@ export const Route = createRootRoute({
       },
       { property: "og:site_name", content: APP_NAME },
       { property: "og:locale", content: "fr_FR" },
-      { name: "theme-color", content: "#f5f5f7", media: "(prefers-color-scheme: light)" },
-      { name: "theme-color", content: "#080d18", media: "(prefers-color-scheme: dark)" },
+      { name: "theme-color", content: "#080d18" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: APP_NAME },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { name: "format-detection", content: "telephone=no" },
+    ],
+    // Mode sombre par défaut : on applique le choix enregistré avant le premier affichage
+    // pour éviter tout flash quand quelqu'un a explicitement choisi le mode clair.
+    scripts: [
+      {
+        children: `try{if(localStorage.getItem("uxilyse.theme")==="light"){var d=document.documentElement;d.dataset.theme="light";var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#f5f5f7")}}catch(e){}`,
+      },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },

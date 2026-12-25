@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AuthGate } from "@/components/lumen/auth-gate";
 import { Dropzone } from "@/components/lumen/dropzone";
+import { RotatingWord } from "@/components/lumen/rotating-word";
 import { StepsStack } from "@/components/lumen/steps-stack";
 import { SubmitIconButton } from "@/components/ui/submit-icon-button";
 import { Input } from "@/components/ui/input";
@@ -197,7 +198,7 @@ export function Landing() {
       />
       <main className="mx-auto flex w-full max-w-3xl flex-col items-center px-5 pb-16 sm:px-5 sm:pb-20">
         <h1 className="lumen-enter-2 mt-4 w-full max-w-xl text-center text-display font-medium leading-tight tracking-tight text-ink">
-          Auditez le design de votre plateforme.
+          Auditez le design de votre <RotatingWord />
         </h1>
 
         <form

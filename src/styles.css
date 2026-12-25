@@ -1271,3 +1271,49 @@ textarea:user-invalid {
     transition: none;
   }
 }
+
+/* Mot qui change dans le titre de l'accueil (un seul tour). */
+.rotating-word {
+  display: grid;
+  justify-items: center;
+  overflow: hidden;
+  margin-block: -0.14em;
+  padding-block: 0.14em;
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+
+.rotating-word[data-armed="true"] {
+  transition: width 0.7s var(--ease-out);
+}
+
+.rotating-word-item {
+  grid-area: 1 / 1;
+  transition:
+    transform 0.7s var(--ease-out),
+    opacity 0.5s var(--ease-out),
+    filter 0.6s var(--ease-out);
+}
+
+.rotating-word[data-armed="false"] .rotating-word-item {
+  transition: none;
+}
+
+.rotating-word-item[data-state="past"] {
+  opacity: 0;
+  filter: blur(5px);
+  transform: translateY(-0.7em);
+}
+
+.rotating-word-item[data-state="next"] {
+  opacity: 0;
+  filter: blur(5px);
+  transform: translateY(0.7em);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotating-word,
+  .rotating-word-item {
+    transition: none !important;
+  }
+}

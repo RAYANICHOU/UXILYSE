@@ -3,7 +3,7 @@ import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 
 function getSavedDarkMode() {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined") return true;
   try {
     const currentTheme = window.localStorage.getItem("uxilyse.theme");
     const savedTheme = currentTheme ?? window.localStorage.getItem("uxify.theme");
@@ -15,14 +15,15 @@ function getSavedDarkMode() {
         // Keep using the legacy preference if storage migration is unavailable.
       }
     }
-    return savedTheme === "dark";
+    // Sombre par défaut : seul un choix explicite du mode clair le désactive.
+    return savedTheme !== "light";
   } catch {
-    return false;
+    return true;
   }
 }
 
 export function ThemeToggle() {
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(true);
   const [themeLoaded, setThemeLoaded] = useState(false);
 
   useEffect(() => {
