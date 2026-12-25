@@ -1,5 +1,5 @@
 import { ArrowLeft, ImagePlus, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { compressImage, isImageFile } from "@/lib/compress-image";
 import { useAuditStore } from "@/lib/audit-store";
@@ -13,6 +13,9 @@ export function Dropzone() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pageDrag, setPageDrag] = useState(false);
+  const dragDepth = useRef(0);
+  const empty = images.length === 0;
 
   const ingest = useCallback(
     async (files: File[]) => {
@@ -38,6 +41,44 @@ export function Dropzone() {
     },
     [addImages],
   );
+
+  // Un fichier glissé au-dessus de la page fait apparaître le cadre ; le déposer n'importe où l'ajoute.
+  useEffect(() => {
+    if (!empty) return;
+    const hasFiles = (event: DragEvent) =>
+      Array.from(event.dataTransfer?.types ?? []).includes("Files");
+    const onEnter = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      dragDepth.current += 1;
+      setPageDrag(true);
+    };
+    const onLeave = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) setPageDrag(false);
+    };
+    const onOver = (event: DragEvent) => {
+      if (hasFiles(event)) event.preventDefault();
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current = 0;
+      setPageDrag(false);
+      setDragging(false);
+      void ingest(Array.from(event.dataTransfer?.files ?? []));
+    };
+    window.addEventListener("dragenter", onEnter);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onEnter);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, [empty, ingest]);
 
   return (
     <div className="w-full">
@@ -113,17 +154,14 @@ export function Dropzone() {
             setDragging(true);
           }}
           onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            void ingest(Array.from(e.dataTransfer.files));
-          }}
           disabled={busy}
           className={cn(
-            "flex min-h-11 w-full items-center justify-center gap-2 rounded-pill border border-dashed px-4 text-sm text-muted transition-[background-color,border-color,box-shadow,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+            "flex min-h-11 w-full items-center justify-center gap-2 rounded-pill border border-dashed px-4 text-sm transition-[background-color,border-color,color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
             dragging
               ? "border-accent/60 bg-accent/10 text-accent"
-              : "border-line/70 bg-transparent hover:border-line hover:bg-surface/40 hover:text-ink",
+              : pageDrag
+                ? "border-accent/35 text-accent"
+                : "border-transparent text-muted hover:text-ink",
           )}
         >
           <ImagePlus className="size-4" strokeWidth={1.7} />
@@ -131,8 +169,8 @@ export function Dropzone() {
             "Préparation…"
           ) : (
             <>
-              <span className="sm:hidden">Ajouter des captures d’écran</span>
-              <span className="hidden sm:inline">Déposer des captures d'écran</span>
+              <span className="sm:hidden">ou ajoutez des captures d’écran</span>
+              <span className="hidden sm:inline">ou déposez des captures d'écran</span>
             </>
           )}
         </button>
