@@ -43,8 +43,6 @@ Les réglages de l’espace `/admin` distinguent l’accès au compte du fonctio
 
 ## Comptes, partage et réponses
 
-Connexion sans mot de passe : `requestLoginCode` et `verifyLoginCode` (`src/lib/accounts.ts`), table `login_codes` (code à 6 chiffres haché, 10 min, 5 essais). Disponible seulement si l'envoi d'e-mails est configuré.
-
 
 - **Comptes** (`src/lib/accounts.ts`, `src/lib/account-session.server.ts`, page `/compte`) : inscription et connexion par e-mail et mot de passe (haché par scrypt). La session est un cookie `__Host-uxilyse-session` valable 30 jours ; seule l'empreinte du jeton est en base (`app_sessions`). Les audits réussis faits en étant connecté sont copiés dans `user_audits` et conservés sans la limite de 30 jours. À la connexion, les audits récents de l'appareil encore présents en base sont rattachés au compte. Le Better Auth du dossier `src/lib/auth/` reste désactivé et n'est pas utilisé.
 - **Partage** (`src/lib/share.ts`, page `/r/<jeton>`) : le bouton « Partager » du rapport copie une version figée du rapport dans `shared_reports`. Le lien est en lecture seule, non indexé (`noindex`) et peut être désactivé depuis la notification qui suit le partage. Il n'inclut pas la capture d'écran. Les rapports faits avant cette fonction n'ont pas d'identifiant serveur et ne peuvent pas être partagés.

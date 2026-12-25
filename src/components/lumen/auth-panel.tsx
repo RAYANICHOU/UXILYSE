@@ -8,14 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccountStore, type AccountUser } from "@/lib/account-store";
-import {
-  checkAccountEmail,
-  getAuthProviders,
-  loginAccount,
-  registerAccount,
-  requestLoginCode,
-  verifyLoginCode,
-} from "@/lib/accounts";
+import { checkAccountEmail, getAuthProviders, loginAccount, registerAccount } from "@/lib/accounts";
 import { claimLocalAudits } from "@/lib/claim-local";
 import { useAuditStore } from "@/lib/audit-store";
 import { haptic } from "@/lib/haptic";
@@ -67,15 +60,14 @@ export function AuthPanel({
 }) {
   const setUser = useAccountStore((s) => s.setUser);
   const hydrate = useAuditStore((s) => s.hydrate);
-  const [step, setStep] = useState<"email" | "password" | "code">("email");
+  const [step, setStep] = useState<"email" | "password">("email");
   const [mode, setMode] = useState<"login" | "register">("register");
   const [socialOnly, setSocialOnly] = useState<"google" | "facebook" | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [providers, setProviders] = useState({ google: false, facebook: false, emailCode: false });
+  const [providers, setProviders] = useState({ google: false, facebook: false });
 
   useEffect(() => {
     hydrate();
@@ -96,12 +88,7 @@ export function AuthPanel({
       setPassword("");
       setShowPassword(false);
       if (result.socialOnly) return;
-      // Compte sans mot de passe (créé par code) : on envoie directement un code.
-      if (result.exists && !result.hasPassword && providers.emailCode) {
-        await sendCode();
-      } else {
-        setStep("password");
-      }
+      setStep("password");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Action impossible. Réessayez.");
     } finally {
@@ -113,46 +100,6 @@ export function AuthPanel({
     setStep("email");
     setSocialOnly(null);
     setPassword("");
-    setCode("");
-  }
-
-  /** Envoie le code par e-mail puis ouvre l'étape de saisie (appelée aussi pour « Renvoyer »). */
-  async function sendCode() {
-    await requestLoginCode({ data: { email } });
-    setCode("");
-    setStep("code");
-    toast.success("Code envoyé par e-mail");
-  }
-
-  async function resendCode() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await sendCode();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Action impossible. Réessayez.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitCode(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    try {
-      const { user } = await verifyLoginCode({ data: { email, code } });
-      await claimLocalAudits();
-      track("account_created", { method: "email_code" });
-      setUser(user);
-      haptic();
-      toast.success("Connexion réussie");
-      onSuccess?.(user);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Action impossible. Réessayez.");
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -222,48 +169,6 @@ export function AuthPanel({
             Continuer
           </Button>
         </form>
-      ) : step === "code" ? (
-        <form onSubmit={submitCode} className="rise-in grid gap-5">
-          <div className="flex items-center gap-2 rounded-2xl bg-wash py-2 pl-4 pr-2 text-sm">
-            <span className="min-w-0 flex-1 truncate text-ink">{email}</span>
-            <button
-              type="button"
-              onClick={backToEmail}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-pill px-3 text-caption font-medium text-muted transition-colors active:scale-95 [@media(hover:hover)]:hover:text-ink"
-            >
-              <ArrowLeft className="size-3.5" aria-hidden="true" />
-              Modifier
-            </button>
-          </div>
-          <label className="grid gap-2 text-sm font-medium text-ink">
-            Code reçu par e-mail
-            <Input
-              value={code}
-              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              required
-              minLength={6}
-              maxLength={6}
-              placeholder="123456"
-              className="text-center text-lg tracking-[0.4em]"
-            />
-            <span className="text-caption font-normal text-subtle">
-              Valable 10 minutes. Pensez à regarder vos courriers indésirables.
-            </span>
-          </label>
-          <Button type="submit" size="lg" loading={busy} className="w-full">
-            {busy ? "Un instant…" : "Valider"}
-          </Button>
-          <button
-            type="button"
-            onClick={() => void resendCode()}
-            className="-mb-2 min-h-11 text-center text-sm text-muted underline underline-offset-4 [@media(hover:hover)]:hover:text-ink"
-          >
-            Renvoyer le code
-          </button>
-        </form>
       ) : (
         <form onSubmit={submit} className="rise-in grid gap-5">
           <div className="flex items-center gap-2 rounded-2xl bg-wash py-2 pl-4 pr-2 text-sm">
@@ -314,15 +219,6 @@ export function AuthPanel({
           <Button type="submit" size="lg" loading={busy} className="w-full">
             {busy ? "Un instant…" : mode === "login" ? "Se connecter" : "Créer mon compte"}
           </Button>
-          {providers.emailCode ? (
-            <button
-              type="button"
-              onClick={() => void resendCode()}
-              className="-mb-2 min-h-11 text-center text-sm text-muted underline underline-offset-4 [@media(hover:hover)]:hover:text-ink"
-            >
-              Recevoir un code par e-mail à la place
-            </button>
-          ) : null}
         </form>
       )}
       {social.length > 0 ? (

@@ -25,5 +25,4 @@ export const ACCOUNT_RULES = [RATE_LIMITS.accountAuth];
 export const TRACK_RULES = [RATE_LIMITS.track];
 export const EMAIL_REPORT_RULES = [RATE_LIMITS.emailReport];
 export const ACCOUNT_CHECK_RULES = [RATE_LIMITS.accountCheck];
-export const EMAIL_CODE_RULES = [RATE_LIMITS.emailCode];
 export const SHARE_RULES = [RATE_LIMITS.share];
