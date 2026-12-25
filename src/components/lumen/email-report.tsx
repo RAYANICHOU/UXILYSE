@@ -84,7 +84,7 @@ export function EmailReportCard({
   }
 
   return (
-    <section className="no-print mt-10 rounded-2xl border border-line/70 bg-surface p-5 shadow-border sm:p-6">
+    <section className="no-print mt-12 rounded-2xl border border-line/70 bg-surface p-6 shadow-border">
       <div className="flex items-start gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-wash text-accent">
           <Mail className="size-4" aria-hidden="true" />
@@ -93,12 +93,12 @@ export function EmailReportCard({
           <h2 className="text-title font-medium tracking-tight text-ink">
             Recevez ce rapport par e-mail
           </h2>
-          <p className="mt-1 text-sm leading-relaxed text-muted">
+          <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-muted">
             Retrouvez le score, vos priorités et le lien du rapport complet, sans créer de compte.
           </p>
         </div>
       </div>
-      <form onSubmit={(event) => void submit(event)} className="mt-4 grid gap-3">
+      <form onSubmit={(event) => void submit(event)} className="mt-5 grid gap-4">
         <label className="sr-only" htmlFor="report-email">
           Votre adresse e-mail
         </label>

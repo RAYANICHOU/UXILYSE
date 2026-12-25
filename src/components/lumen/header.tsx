@@ -45,7 +45,7 @@ export function Header() {
   }, []);
 
   return (
-    <header className="flex items-center justify-between px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-16 sm:py-5 lg:px-20">
+    <header className="flex items-center justify-between px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-16 sm:py-5 lg:px-20">
       <Link
         to="/"
         onClick={() => reset()}
@@ -55,7 +55,7 @@ export function Header() {
         <LumenMark className="size-7" />
         <span className="text-body font-medium tracking-tight">Uxilyse</span>
       </Link>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1.5">
         {phase === "report" && pathname === "/" ? (
           <Button variant="ghost" size="sm" onClick={reset} className="whitespace-nowrap">
             <span className="sm:hidden">Nouveau</span>

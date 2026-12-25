@@ -100,13 +100,13 @@ function ContactPage() {
   return (
     <div className="min-h-dvh bg-bg text-ink">
       <Header />
-      <main className="contact-page mx-auto max-w-2xl px-4 pb-[max(4rem,calc(1.5rem+env(safe-area-inset-bottom)))] pt-5 sm:px-8 sm:pb-24 sm:pt-14">
+      <main className="contact-page mx-auto max-w-2xl px-5 pb-[max(4rem,calc(1.5rem+env(safe-area-inset-bottom)))] pt-6 sm:px-8 sm:pb-24 sm:pt-14">
         <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted hover:text-ink">
           <ArrowLeft className="size-4" /> Retour à l'audit
         </Link>
-        <section className="mt-8 rounded-2xl bg-surface p-5 shadow-border sm:mt-16 sm:p-10">
+        <section className="mt-8 rounded-2xl bg-surface p-6 shadow-border sm:mt-16 sm:p-10">
           <p className="text-caption font-medium tracking-widest text-subtle">Contact</p>
-          <h1 className="mt-4 text-display font-medium tracking-tight">Parlons de votre projet.</h1>
+          <h1 className="mt-5 text-display font-medium tracking-tight">Parlons de votre projet.</h1>
           {contactFormEnabled === null ? (
             <p role="status" className="mt-4 max-w-lg text-body leading-relaxed text-muted">
               Vérification de la disponibilité du formulaire…
@@ -123,7 +123,7 @@ function ContactPage() {
                 Décrivez votre besoin. Votre message sera transmis directement à notre équipe.
               </p>
 
-              <form className="mt-8 grid gap-5" onSubmit={(event) => void submit(event)}>
+              <form className="mt-10 grid gap-6" onSubmit={(event) => void submit(event)}>
                 <label className="grid gap-2 text-sm font-medium">
                   Votre nom
                   <Input

@@ -185,7 +185,7 @@ export function Landing() {
   }
 
   return (
-    <div className="w-full pt-5 sm:pt-12">
+    <div className="w-full pt-8 sm:pt-14">
       <AuthGate
         open={gateOpen}
         onClose={() => setGateOpen(false)}
@@ -195,7 +195,7 @@ export function Landing() {
           if (pending) writeFlag(window.sessionStorage, PENDING_AUDIT_KEY, pending);
         }}
       />
-      <main className="mx-auto flex w-full max-w-3xl flex-col items-center px-4 pb-12 sm:px-5 sm:pb-16">
+      <main className="mx-auto flex w-full max-w-3xl flex-col items-center px-5 pb-16 sm:px-5 sm:pb-20">
         <h1 className="lumen-enter-2 mt-4 w-full max-w-xl text-center text-display font-medium leading-tight tracking-tight text-ink">
           Améliorez votre site
         </h1>
@@ -206,7 +206,7 @@ export function Landing() {
         <form
           onSubmit={onSubmit}
           aria-busy={!ready}
-          className="lumen-enter-4 mt-8 w-full max-w-xl sm:mt-10"
+          className="lumen-enter-4 mt-10 w-full max-w-xl sm:mt-12"
         >
           <div className="flex justify-center">
             {images.length === 0 ? (
@@ -249,13 +249,13 @@ export function Landing() {
               />
             )}
           </div>
-          <div className="mt-4">
+          <div className="mt-5">
             <Dropzone />
           </div>
         </form>
 
-        <div className="mt-8 flex w-full max-w-xl flex-wrap items-center justify-center gap-2">
-          <p className="w-full text-center text-caption text-subtle">
+        <div className="mt-10 flex w-full max-w-xl flex-wrap items-center justify-center gap-x-2 gap-y-3">
+          <p className="mb-1 w-full text-center text-caption text-subtle">
             Essai rapide · un clic lance l’audit
           </p>
           {SAMPLES.map((sample) => (
@@ -276,7 +276,7 @@ export function Landing() {
 
         {recents.length > 0 ? (
           <section
-            className="mt-12 w-full max-w-xl sm:mt-16"
+            className="mt-16 w-full max-w-xl sm:mt-20"
             aria-labelledby="recent-audits-heading"
           >
             <h2
@@ -285,7 +285,7 @@ export function Landing() {
             >
               Audits récents
             </h2>
-            <ul className="landing-glass mt-3 overflow-hidden rounded-lg">
+            <ul className="landing-glass mt-4 overflow-hidden rounded-lg">
               {recents.slice(0, 5).map((item, index) => (
                 <li key={item.id} className="rise-in" style={{ animationDelay: `${index * 50}ms` }}>
                   {index > 0 ? <div className="mx-5 h-px bg-line" /> : null}

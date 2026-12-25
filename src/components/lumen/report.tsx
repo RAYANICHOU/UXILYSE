@@ -199,7 +199,7 @@ const FindingCard = memo(function FindingCard({
   index: number;
 }) {
   return (
-    <li className="report-finding rounded-xl border border-line/70 bg-surface p-4 shadow-border sm:p-6">
+    <li className="report-finding rounded-xl border border-line/70 bg-surface p-5 shadow-border sm:p-6">
       <div className="flex items-start gap-3 sm:gap-4">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-wash text-caption font-medium tabular-nums text-muted sm:size-8 sm:text-sm">
           {String(index + 1).padStart(2, "0")}
@@ -225,33 +225,33 @@ const FindingCard = memo(function FindingCard({
               </span>
             ) : null}
           </div>
-          <h3 className="mt-3 text-title font-medium tracking-tight text-ink">{finding.title}</h3>
+          <h3 className="mt-4 text-title font-medium tracking-tight text-ink">{finding.title}</h3>
 
           {finding.location ? (
-            <p className="mt-2 inline-flex items-center gap-1.5 text-caption text-subtle">
+            <p className="mt-3 inline-flex items-center gap-1.5 text-caption text-subtle">
               <MapPin className="size-3.5" />
               {finding.location}
             </p>
           ) : null}
 
           {finding.problem ? (
-            <p className="mt-3 text-sm leading-relaxed text-muted">{finding.problem}</p>
+            <p className="mt-4 text-[0.9375rem] leading-relaxed text-muted">{finding.problem}</p>
           ) : null}
           {finding.impact ? (
-            <p className="mt-2 text-sm leading-relaxed text-muted">
+            <p className="mt-3 text-[0.9375rem] leading-relaxed text-muted">
               <span className="font-medium text-ink">Impact utilisateur · </span>
               {finding.impact}
             </p>
           ) : null}
 
           {(finding.evidence ?? []).length > 0 ? (
-            <div className="mt-3 rounded-lg bg-wash/55 px-4 py-3">
+            <div className="mt-5 rounded-lg bg-wash/55 p-4">
               <p className="text-xs font-medium uppercase tracking-wide text-subtle">Preuve</p>
-              <ul className="mt-1 space-y-2">
+              <ul className="mt-2 space-y-3">
                 {(finding.evidence ?? []).map((evidence, evidenceIndex) => (
                   <li
                     key={`${evidence.reference}-${evidenceIndex}`}
-                    className="text-sm leading-relaxed text-muted"
+                    className="text-[0.9375rem] leading-relaxed text-muted"
                   >
                     <span className="font-medium text-ink">
                       {EVIDENCE_SOURCE_LABELS[evidence.source]} · {evidence.reference}
@@ -264,34 +264,36 @@ const FindingCard = memo(function FindingCard({
           ) : null}
 
           {finding.recommendation ? (
-            <div className="mt-4 rounded-lg border-l-2 border-accent bg-wash/55 px-4 py-3">
+            <div className="mt-5 rounded-lg border-l-2 border-accent bg-wash/55 p-4">
               <p className="text-xs font-medium uppercase tracking-wide text-subtle">
                 Recommandation
               </p>
-              <p className="mt-1 text-sm leading-relaxed text-ink">{finding.recommendation}</p>
+              <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink">
+                {finding.recommendation}
+              </p>
             </div>
           ) : null}
 
-          <details className="group mt-4 border-t border-line/70 pt-3">
+          <details className="group mt-5 border-t border-line/70 pt-2">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-muted marker:hidden hover:text-ink [&::-webkit-details-marker]:hidden">
               Comprendre ce constat
               <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" />
             </summary>
-            <div className="space-y-3 pb-1 pt-2">
+            <div className="space-y-4 pb-1 pt-3">
               {finding.observation ? (
-                <p className="text-sm leading-relaxed text-muted">
+                <p className="text-[0.9375rem] leading-relaxed text-muted">
                   <span className="font-medium text-ink">Observation · </span>
                   {finding.observation}
                 </p>
               ) : null}
               {finding.why ? (
-                <p className="text-sm leading-relaxed text-muted">
+                <p className="text-[0.9375rem] leading-relaxed text-muted">
                   <span className="font-medium text-ink">Pourquoi · </span>
                   {finding.why}
                 </p>
               ) : null}
               {distinctImprovement(finding) ? (
-                <p className="text-sm leading-relaxed text-muted">
+                <p className="text-[0.9375rem] leading-relaxed text-muted">
                   <span className="font-medium text-ink">Amélioration proposée · </span>
                   {distinctImprovement(finding)}
                 </p>
@@ -425,7 +427,7 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
   }
 
   return (
-    <main className="report-document mx-auto max-w-4xl px-5 pb-36 pt-3 sm:px-8 sm:pb-24">
+    <main className="report-document mx-auto max-w-4xl px-5 pb-36 pt-4 sm:px-8 sm:pb-24">
       <article className="pdf-report" aria-label="Rapport d’audit au format PDF">
         <header className="pdf-header">
           <div className="pdf-brand">
@@ -651,10 +653,10 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
           <p className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">
             Rapport d’audit · {date}
           </p>
-          <h1 className="mt-2 break-words text-display font-medium tracking-tight text-ink">
+          <h1 className="mt-3 break-words text-display font-medium tracking-tight text-ink">
             {report.productName}
           </h1>
-          <p className="mt-2 break-all text-sm text-muted">
+          <p className="mt-3 break-all text-sm text-muted">
             {host ?? "Audit sur captures"}
             {hasSite ? ` · ${site.pages.length} pages analysées` : null}
           </p>
@@ -690,7 +692,7 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
       </header>
 
       {!readOnly && accountLoaded && !account && current.serverId ? (
-        <p className="no-print lumen-enter-2 mt-5 rounded-xl bg-wash px-4 py-3 text-sm text-muted">
+        <p className="no-print lumen-enter-2 mt-6 rounded-xl bg-wash px-4 py-3.5 text-sm leading-relaxed text-muted">
           Retrouvez cet audit et suivez l’évolution du score :{" "}
           <Link to="/compte" className="font-medium text-ink underline underline-offset-4">
             créer un compte gratuit
@@ -699,23 +701,23 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
         </p>
       ) : null}
 
-      <section className="report-score lumen-enter-2 mt-7 grid gap-5 rounded-2xl border border-line/70 bg-surface p-5 shadow-border sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-8 sm:p-7">
+      <section className="report-score lumen-enter-2 mt-8 grid gap-6 rounded-2xl border border-line/70 bg-surface p-6 shadow-border sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-8 sm:p-7">
         <div className="flex flex-col items-center">
           <ScoreRing score={report.score} size={132} />
-          <span className="mt-2 text-xs font-medium uppercase tracking-wide text-subtle">
+          <span className="mt-3 text-xs font-medium uppercase tracking-wide text-subtle">
             Score global / 100
           </span>
         </div>
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">Verdict</p>
-          <h2 className="mt-2 text-xl font-medium leading-snug tracking-tight text-ink sm:text-2xl">
+          <h2 className="mt-3 text-[1.375rem] font-medium leading-snug tracking-tight text-ink sm:text-2xl">
             {report.verdict}
           </h2>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+          <p className="mt-4 max-w-2xl text-[0.9375rem] leading-relaxed text-muted sm:text-base">
             {report.summary}
           </p>
           {ordered.length > 0 ? (
-            <div className="no-print mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="no-print mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
               <Button asChild size="sm">
                 <Link
                   to="/designers"
@@ -736,7 +738,7 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
       </section>
 
       {report.quickWins.length > 0 ? (
-        <section className="mt-8" aria-labelledby="quick-wins-heading">
+        <section className="mt-12" aria-labelledby="quick-wins-heading">
           <div className="flex items-end justify-between gap-4">
             <div>
               <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
@@ -744,11 +746,11 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
               </p>
               <h2
                 id="quick-wins-heading"
-                className="mt-1 text-xl font-medium tracking-tight text-ink"
+                className="mt-1.5 text-[1.375rem] font-medium leading-snug tracking-tight text-ink"
               >
                 Plan d’action priorisé
               </h2>
-              <p className="mt-1 text-sm text-muted">
+              <p className="mt-2 text-sm text-muted">
                 Classées selon l’impact et l’effort estimés.
               </p>
             </div>
@@ -756,16 +758,16 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
               {report.quickWins.length} actions
             </span>
           </div>
-          <ol className="mt-4 grid gap-3 md:grid-cols-3">
+          <ol className="mt-5 grid gap-4 md:grid-cols-3">
             {report.quickWins.map((item, index) => (
               <li
                 key={`${item}-${index}`}
-                className="report-quick-win flex gap-3 rounded-xl border border-line/70 bg-surface p-4 shadow-border"
+                className="report-quick-win flex gap-3 rounded-xl border border-line/70 bg-surface p-5 shadow-border"
               >
                 <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-xs font-medium tabular-nums text-bg">
                   {index + 1}
                 </span>
-                <span className="pt-0.5 text-sm leading-relaxed text-ink">{item}</span>
+                <span className="pt-0.5 text-[0.9375rem] leading-relaxed text-ink">{item}</span>
               </li>
             ))}
           </ol>
@@ -773,7 +775,7 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
       ) : null}
 
       {desktopPreview ? (
-        <div className="mt-8 overflow-hidden rounded-xl border border-line/70 bg-wash shadow-border">
+        <div className="mt-12 overflow-hidden rounded-xl border border-line/70 bg-wash shadow-border">
           <img
             src={desktopPreview}
             alt={`Aperçu de ${report.productName}`}
@@ -784,7 +786,7 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
         </div>
       ) : null}
 
-      <section className="report-scores mt-7 overflow-hidden rounded-xl border border-line/70 bg-surface">
+      <section className="report-scores mt-10 overflow-hidden rounded-xl border border-line/70 bg-surface">
         <button
           type="button"
           onClick={() => setScoresOpen((open) => !open)}
@@ -803,7 +805,7 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
         </button>
         <ul
           className={cn(
-            "grid grid-cols-2 gap-2 border-t border-line/70 p-4 sm:grid-cols-4",
+            "grid grid-cols-2 gap-3 border-t border-line/70 p-5 sm:grid-cols-4",
             !scoresOpen && "hidden",
           )}
         >
@@ -819,25 +821,26 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
         </ul>
       </section>
 
-      <section className="mt-10" aria-labelledby="findings-heading">
+      <section className="mt-14" aria-labelledby="findings-heading">
         <div className="flex items-end justify-between gap-4">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
               Analyse détaillée
             </p>
-            <h2 id="findings-heading" className="mt-1 text-xl font-medium tracking-tight text-ink">
+            <h2
+              id="findings-heading"
+              className="mt-1.5 text-[1.375rem] font-medium leading-snug tracking-tight text-ink"
+            >
               Constats à traiter
             </h2>
           </div>
           <span className="pb-0.5 text-caption text-subtle">{ordered.length} constats</span>
         </div>
-        <div className="mt-4 space-y-5">
+        <div className="mt-6 space-y-9">
           {findingGroups.map((group) => (
-            <div key={group.category} className="space-y-2">
-              <h3 className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-                {group.category}
-              </h3>
-              <ol className="space-y-3">
+            <div key={group.category} className="space-y-3">
+              <h3 className="text-base font-medium tracking-tight text-ink">{group.category}</h3>
+              <ol className="space-y-4">
                 {group.findings.map(({ finding, index }) => (
                   <FindingCard
                     key={`${finding.category}-${finding.title}-${index}`}
@@ -859,7 +862,7 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
 
       {(report.nonVerified ?? []).length > 0 ? (
         <section
-          className="mt-8 rounded-xl border border-line/70 bg-surface p-5 shadow-border"
+          className="mt-12 rounded-xl border border-line/70 bg-surface p-6 shadow-border"
           aria-labelledby="non-verified-heading"
         >
           <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
@@ -867,11 +870,11 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
           </p>
           <h2
             id="non-verified-heading"
-            className="mt-1 text-lg font-medium tracking-tight text-ink"
+            className="mt-1.5 text-lg font-medium tracking-tight text-ink"
           >
             Non vérifié
           </h2>
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-4 space-y-3">
             {report.nonVerified.map((item, index) => (
               <li key={`${item}-${index}`} className="text-sm leading-relaxed text-muted">
                 {item}
@@ -882,7 +885,7 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
       ) : null}
 
       {report.strengths.length > 0 ? (
-        <details className="group mt-8 overflow-hidden rounded-xl border border-line/70 bg-surface">
+        <details className="group mt-10 overflow-hidden rounded-xl border border-line/70 bg-surface">
           <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-5 text-sm font-medium text-ink marker:hidden hover:bg-wash/50 [&::-webkit-details-marker]:hidden">
             Points forts
             <span className="flex items-center gap-2 text-xs font-normal text-subtle">
@@ -894,7 +897,7 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
             {report.strengths.map((item, index) => (
               <li
                 key={`${item}-${index}`}
-                className="flex gap-3 border-b border-line/60 py-3 text-sm leading-relaxed text-muted last:border-0"
+                className="flex gap-3 border-b border-line/60 py-4 text-[0.9375rem] leading-relaxed text-muted last:border-0"
               >
                 <span className="mt-2 size-1.5 shrink-0 rounded-full bg-praise" />
                 {item}
@@ -909,18 +912,18 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
       ) : null}
 
       {/* Contact CTA */}
-      <section className="no-print mt-10 rounded-lg bg-surface px-5 py-6 text-center shadow-border">
+      <section className="no-print mt-14 rounded-lg bg-surface px-6 py-8 text-center shadow-border">
         <h2 className="text-title font-medium tracking-tight text-ink">
           {ordered.length > 0
             ? `Corrigez ${ordered.length > 1 ? `ces ${ordered.length} points` : "ce point"} avec un designer`
             : "Besoin d'aller plus loin ?"}
         </h2>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">
+        <p className="mx-auto mt-3 max-w-md text-[0.9375rem] leading-relaxed text-muted">
           {report.score < 80
             ? `Votre score est de ${report.score}/100 : il y a une vraie marge de progression. Un designer peut transformer ces constats en améliorations concrètes.`
             : "Un accompagnement adapté peut transformer ces constats en améliorations concrètes."}
         </p>
-        <Button asChild size="lg" className="mt-4">
+        <Button asChild size="lg" className="mt-6">
           <Link
             to="/designers"
             search={contactSearch}

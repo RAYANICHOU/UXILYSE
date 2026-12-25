@@ -57,14 +57,14 @@ function AuthForm() {
       <p className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">
         Connexion ou inscription
       </p>
-      <h1 className="mt-2 text-display font-medium tracking-tight text-ink">
+      <h1 className="mt-3 text-display font-medium tracking-tight text-ink">
         Retrouvez vos audits
       </h1>
-      <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
+      <p className="mt-4 text-[0.9375rem] leading-relaxed text-muted sm:text-base">
         Vos audits sont conservés dans votre historique, sans limite de 30 jours, et vous suivez
         l’évolution du score d’un même site.
       </p>
-      <div className="mt-7 rounded-2xl border border-line/70 bg-surface p-6 shadow-border sm:p-9">
+      <div className="mt-9 rounded-2xl border border-line/70 bg-surface p-6 shadow-border sm:p-9">
         <AuthPanel returnTo="/compte" />
       </div>
     </section>
@@ -143,10 +143,10 @@ function History({ name, email }: { name: string; email: string }) {
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">Mon compte</p>
-          <h1 className="mt-2 truncate text-display font-medium tracking-tight text-ink">
+          <h1 className="mt-3 truncate text-display font-medium tracking-tight text-ink">
             Bonjour {name.split(" ")[0]}
           </h1>
-          <p className="mt-1 truncate text-sm text-muted">{email}</p>
+          <p className="mt-2 truncate text-sm text-muted">{email}</p>
         </div>
         <Button
           variant="ghost"
@@ -159,26 +159,28 @@ function History({ name, email }: { name: string; email: string }) {
         </Button>
       </div>
 
-      <div className="mt-8 flex items-end justify-between gap-4">
-        <h2 className="text-xl font-medium tracking-tight text-ink">Historique des audits</h2>
+      <div className="mt-12 flex items-end justify-between gap-4">
+        <h2 className="text-[1.375rem] font-medium leading-snug tracking-tight text-ink">
+          Historique des audits
+        </h2>
         <Button asChild size="sm">
           <Link to="/">Nouvel audit</Link>
         </Button>
       </div>
 
       {items === null ? (
-        <div className="mt-4 space-y-3" aria-hidden="true">
+        <div className="mt-5 space-y-4" aria-hidden="true">
           {[0, 1, 2].map((key) => (
             <div key={key} className="h-20 animate-pulse rounded-xl bg-wash" />
           ))}
         </div>
       ) : items.length === 0 ? (
-        <p className="mt-4 rounded-2xl border border-dashed border-line p-6 text-sm leading-relaxed text-muted">
+        <p className="mt-5 rounded-2xl border border-dashed border-line p-6 text-[0.9375rem] leading-relaxed text-muted">
           Aucun audit enregistré pour l’instant. Lancez une analyse : elle apparaîtra ici
           automatiquement tant que vous êtes connecté.
         </p>
       ) : (
-        <ul className="mt-4 space-y-3">
+        <ul className="mt-5 space-y-4">
           {items.map((item, index) => {
             const delta = trends.get(item.id)?.delta ?? null;
             return (
@@ -191,7 +193,7 @@ function History({ name, email }: { name: string; email: string }) {
                   type="button"
                   onClick={() => void open(item.id)}
                   disabled={opening === item.id}
-                  className="flex min-h-[4.5rem] w-full items-center gap-4 rounded-xl p-4 pr-14 text-left active:bg-wash"
+                  className="flex min-h-[5rem] w-full items-center gap-4 rounded-xl p-5 pr-14 text-left active:bg-wash"
                 >
                   <span className="grid size-12 shrink-0 place-items-center rounded-full bg-wash text-lg font-medium tabular-nums text-ink">
                     {item.score ?? "–"}
