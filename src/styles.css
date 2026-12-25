@@ -239,9 +239,6 @@
   border-radius: var(--radius-lg);
   background: color-mix(in oklab, var(--color-surface) 62%, transparent);
   padding: 1.25rem;
-  box-shadow:
-    0 10px 30px -24px color-mix(in oklab, var(--color-ink) 32%, transparent),
-    inset 0 1px 0 color-mix(in oklab, white 45%, transparent);
   backdrop-filter: blur(14px) saturate(120%);
   transition:
     transform var(--motion-fast) ease-out,
@@ -253,14 +250,10 @@
   .landing-glass-step:hover {
     transform: translateY(-2px);
     background: color-mix(in oklab, var(--color-surface) 72%, transparent);
-    box-shadow:
-      0 14px 32px -22px color-mix(in oklab, var(--color-ink) 38%, transparent),
-      inset 0 1px 0 color-mix(in oklab, white 55%, transparent);
   }
 }
 
 :root[data-theme="dark"] .landing-glass,
-:root[data-theme="dark"] .landing-glass-step,
 :root[data-theme="dark"] .landing-search-sheen {
   border-color: color-mix(in oklab, var(--color-line) 62%, transparent);
   box-shadow:
@@ -1218,4 +1211,8 @@ textarea:user-invalid {
   .steps-track {
     scroll-behavior: auto;
   }
+}
+
+:root[data-theme="dark"] .landing-glass-step {
+  border-color: color-mix(in oklab, var(--color-line) 62%, transparent);
 }

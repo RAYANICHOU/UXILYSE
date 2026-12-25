@@ -200,7 +200,6 @@ export function Landing() {
         <h1 className="lumen-enter-2 mt-4 w-full max-w-xl text-center text-display font-medium leading-tight tracking-tight text-ink">
           Auditez le design de votre plateforme.
         </h1>
-        
 
         <form
           onSubmit={onSubmit}
@@ -213,7 +212,7 @@ export function Landing() {
                 <Input
                   ref={urlInputRef}
                   disabled={!ready}
-                  className="relative z-10 min-w-0 bg-transparent pr-14 shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                  className="relative z-10 h-14 min-w-0 bg-transparent pr-16 shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
                   value={url}
                   onChange={(event) => setUrl(event.target.value)}
                   placeholder="https://votre-produit.com"
@@ -229,6 +228,7 @@ export function Landing() {
                   label="Analyser"
                   visible={url.trim() !== ""}
                   loading={!ready}
+                  className="right-1.5 size-11"
                   onClick={(event) => {
                     event.preventDefault();
                     void submit();
@@ -254,7 +254,9 @@ export function Landing() {
         </form>
 
         <div className="mt-10 flex w-full max-w-xl flex-wrap items-center justify-center gap-x-2 gap-y-3 sm:mt-12">
-          <p className="mb-1 w-full text-center text-sm text-muted">Essayer avec un exemple</p>
+          <p className="mb-0.5 w-full text-center text-caption text-subtle">
+            Essayer avec un exemple
+          </p>
           {SAMPLES.map((sample) => (
             <button
               key={sample.url}
@@ -264,7 +266,7 @@ export function Landing() {
                 urlInputRef.current?.focus({ preventScroll: true });
               }}
               disabled={images.length > 0}
-              className="h-10 rounded-pill bg-surface px-4 text-sm text-ink shadow-border transition-[background-color,transform] duration-150 hover:bg-wash active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40"
+              className="h-9 rounded-pill border border-line bg-transparent px-3.5 text-sm text-muted transition-[background-color,color,transform] duration-150 hover:bg-wash hover:text-ink active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40"
             >
               {sample.label}
             </button>
@@ -360,12 +362,6 @@ export function Landing() {
             aria-label="Liens de pied de page"
             className="flex flex-wrap items-center gap-x-5 gap-y-1"
           >
-            <a
-              href="#fonctionnement"
-              className="inline-flex min-h-11 items-center text-caption text-muted transition-colors hover:text-ink"
-            >
-              Comment fonctionne l’audit
-            </a>
             <Link
               to="/designers"
               className="inline-flex min-h-11 items-center text-caption text-muted transition-colors hover:text-ink"
