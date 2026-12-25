@@ -198,9 +198,9 @@ export function Landing() {
       />
       <main className="mx-auto flex w-full max-w-3xl flex-col items-center px-5 pb-16 sm:px-5 sm:pb-20">
         <h1 className="lumen-enter-2 mt-4 w-full max-w-xl text-center text-display font-medium leading-tight tracking-tight text-ink">
-          Auditez le design <br className="sm:hidden" />
+          Auditez le design de <br className="sm:hidden" />
           <span className="max-sm:whitespace-nowrap">
-            de votre <RotatingWord />
+            votre <RotatingWord />
           </span>
         </h1>
 
