@@ -198,11 +198,9 @@ export function Landing() {
       />
       <main className="mx-auto flex w-full max-w-3xl flex-col items-center px-5 pb-16 sm:px-5 sm:pb-20">
         <h1 className="lumen-enter-2 mt-4 w-full max-w-xl text-center text-display font-medium leading-tight tracking-tight text-ink">
-          Améliorez votre site
+          Auditez le design de votre plateforme.
         </h1>
-        <p className="lumen-enter-3 mt-5 max-w-lg text-center text-body leading-relaxed text-muted">
-          Collez un lien ou déposez vos captures.
-        </p>
+        
 
         <form
           onSubmit={onSubmit}
