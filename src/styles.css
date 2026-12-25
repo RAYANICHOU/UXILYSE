@@ -174,22 +174,11 @@
 @keyframes lumen-rise {
   from {
     opacity: 0;
-    transform: translateY(12px);
-    filter: blur(4px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
-    filter: blur(0);
-  }
-}
-
-@keyframes lumen-shimmer {
-  0% {
-    background-position: 100% 0;
-  }
-  100% {
-    background-position: -100% 0;
   }
 }
 
@@ -308,7 +297,8 @@
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
   mask-composite: exclude;
-  animation: landing-search-sweep 5.5s linear infinite;
+  opacity: 0;
+  animation: landing-search-once 3.2s linear 700ms 1 forwards;
 }
 
 .pdf-report {
@@ -316,7 +306,8 @@
 }
 
 .landing-search-sheen:focus-within::before {
-  animation-play-state: paused;
+  animation: none;
+  opacity: 0;
 }
 
 @media print {
@@ -805,24 +796,18 @@
   initial-value: 0deg;
 }
 
-@keyframes landing-search-sweep {
-  to {
-    --search-sweep-angle: 360deg;
+@keyframes landing-search-once {
+  0% {
+    --search-sweep-angle: 0deg;
+    opacity: 1;
   }
-}
-
-.lumen-shimmer {
-  background-image: linear-gradient(
-    90deg,
-    var(--color-muted) 0%,
-    var(--color-ink) 50%,
-    var(--color-muted) 100%
-  );
-  background-size: 200% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  animation: lumen-shimmer 2.4s linear infinite;
+  90% {
+    opacity: 1;
+  }
+  100% {
+    --search-sweep-angle: 360deg;
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -830,7 +815,6 @@
   .lumen-enter-2,
   .lumen-enter-3,
   .lumen-enter-4,
-  .lumen-shimmer,
   .landing-search-sheen::before,
   .landing-grid-background::before {
     animation: none;
@@ -968,5 +952,92 @@
   }
   .analyze-beam {
     display: none;
+  }
+}
+
+/* ---------- Micro-animations ---------- */
+@keyframes pop-in {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes icon-swap {
+  from {
+    transform: rotate(-70deg) scale(0.5);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes reveal-on-scroll {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pop-in {
+  animation: pop-in 0.35s var(--ease-out) both;
+}
+
+.icon-swap {
+  animation: icon-swap 0.35s var(--ease-out) both;
+}
+
+.rise-in {
+  animation: analyze-step-in 0.35s var(--ease-out) both;
+}
+
+@media (max-width: 1023px) {
+  .sheet-in {
+    animation: sheet-in 0.28s var(--ease-out) both;
+  }
+}
+
+/* Apparition au défilement, sans JavaScript, là où le navigateur le permet. */
+@supports (animation-timeline: view()) {
+  .report-finding,
+  .landing-glass-step {
+    animation: reveal-on-scroll linear backwards;
+    animation-timeline: view();
+    animation-range: entry 0% entry 40%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-in,
+  .icon-swap,
+  .rise-in,
+  .sheet-in,
+  .report-finding,
+  .landing-glass-step {
+    animation: none;
   }
 }

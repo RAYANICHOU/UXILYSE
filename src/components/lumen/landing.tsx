@@ -185,7 +185,10 @@ export function Landing() {
               }}
             >
               {!ready ? "Préparation…" : images.length > 0 ? "Analyser les captures" : "Analyser"}
-              <ArrowRight className="size-4" strokeWidth={1.8} />
+              <ArrowRight
+                className="size-4 transition-transform duration-200 [@media(hover:hover)]:group-hover/btn:translate-x-0.5"
+                strokeWidth={1.8}
+              />
             </Button>
           </div>
           <div className="mt-4">

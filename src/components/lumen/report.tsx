@@ -573,7 +573,7 @@ export function Report() {
         </footer>
       </article>
 
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="lumen-enter flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 w-full sm:flex-1">
           <p className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">
             Rapport d’audit · {date}
@@ -588,7 +588,7 @@ export function Report() {
         </div>
         <div className="no-print hidden w-full items-center gap-2 sm:flex sm:w-auto">
           <Button variant="ghost" size="sm" onClick={copy} className="flex-1 gap-1.5 sm:flex-none">
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+            {copied ? <Check className="pop-in size-3.5" /> : <Copy className="size-3.5" />}
             {copied ? "Copié" : "Copier"}
           </Button>
           <Button
@@ -602,7 +602,7 @@ export function Report() {
         </div>
       </header>
 
-      <section className="report-score mt-7 grid gap-5 rounded-2xl border border-line/70 bg-surface p-5 shadow-border sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-8 sm:p-7">
+      <section className="report-score lumen-enter-2 mt-7 grid gap-5 rounded-2xl border border-line/70 bg-surface p-5 shadow-border sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-8 sm:p-7">
         <div className="flex flex-col items-center">
           <ScoreRing score={report.score} size={132} />
           <span className="mt-2 text-xs font-medium uppercase tracking-wide text-subtle">
@@ -805,7 +805,7 @@ export function Report() {
       <div className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:hidden">
         <div className="mx-auto flex max-w-md gap-2">
           <Button variant="outline" size="lg" onClick={copy} className="flex-1">
-            {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+            {copied ? <Check className="pop-in size-4" /> : <Copy className="size-4" />}
             {copied ? "Copié" : "Copier"}
           </Button>
           <Button size="lg" onClick={() => void exportPdf()} className="flex-[1.4]">

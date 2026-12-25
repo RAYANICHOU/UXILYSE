@@ -125,7 +125,7 @@ function ContactPage() {
                 </label>
                 <Button type="submit" size="lg" className="mt-1 w-full sm:w-fit" disabled={sending}>
                   {sending ? "Envoi…" : "Envoyer le message"}
-                  <ArrowRight className="size-4" />
+                  <ArrowRight className="size-4 transition-transform duration-200 [@media(hover:hover)]:group-hover/btn:translate-x-0.5" />
                 </Button>
               </form>
             </>

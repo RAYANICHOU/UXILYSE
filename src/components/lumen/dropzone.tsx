@@ -60,7 +60,7 @@ export function Dropzone() {
         <div className="grid justify-items-center gap-3">
           <ul className="flex flex-wrap justify-center gap-3">
             {images.map((image) => (
-              <li key={image.previewUrl} className="relative">
+              <li key={image.previewUrl} className="pop-in relative">
                 <img
                   src={image.previewUrl}
                   alt={image.name}

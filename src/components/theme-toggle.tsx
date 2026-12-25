@@ -32,9 +32,11 @@ export function ThemeToggle() {
   useEffect(() => {
     if (!themeLoaded) return;
     document.documentElement.dataset.theme = darkMode ? "dark" : "light";
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", darkMode ? "#080d18" : "#f5f5f7");
+    // Le choix de l'utilisateur prime sur la préférence du système : on aligne toutes les balises.
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+      meta.removeAttribute("media");
+      meta.setAttribute("content", darkMode ? "#080d18" : "#f5f5f7");
+    });
     try {
       window.localStorage.setItem("uxilyse.theme", darkMode ? "dark" : "light");
     } catch {
@@ -52,9 +54,9 @@ export function ThemeToggle() {
       className="inline-flex size-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-wash hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       {darkMode ? (
-        <Sun className="size-4" strokeWidth={1.8} />
+        <Sun key="sun" className="icon-swap size-4" strokeWidth={1.8} />
       ) : (
-        <Moon className="size-4" strokeWidth={1.8} />
+        <Moon key="moon" className="icon-swap size-4" strokeWidth={1.8} />
       )}
     </button>
   );

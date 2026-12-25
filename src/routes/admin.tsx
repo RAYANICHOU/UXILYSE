@@ -1285,7 +1285,7 @@ function AdminPage() {
                   <div
                     className={
                       selected
-                        ? "fixed inset-0 z-50 min-w-0 overflow-y-auto overscroll-contain bg-surface pb-[env(safe-area-inset-bottom)] lg:static lg:z-auto lg:overflow-visible lg:pb-0"
+                        ? "sheet-in fixed inset-0 z-50 min-w-0 overflow-y-auto overscroll-contain bg-surface pb-[env(safe-area-inset-bottom)] lg:static lg:z-auto lg:overflow-visible lg:pb-0"
                         : "hidden min-w-0 lg:block"
                     }
                   >
@@ -1360,7 +1360,7 @@ function AdminPage() {
         <div
           role="region"
           aria-label="Actions sur la sélection"
-          className="fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-pill bg-ink py-2 pl-5 pr-2 text-bg shadow-[var(--shadow-soft)] sm:bottom-6"
+          className="rise-in fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-pill bg-ink py-2 pl-5 pr-2 text-bg shadow-[var(--shadow-soft)] sm:bottom-6"
         >
           <span className="text-sm font-medium tabular-nums">
             {selectedAuditIds.length} sélectionné{selectedAuditIds.length === 1 ? "" : "s"}
@@ -1412,7 +1412,10 @@ function AdminPage() {
                         active ? "bg-wash" : ""
                       }`}
                     >
-                      <NavIcon className="size-5" aria-hidden="true" />
+                      <NavIcon
+                        className={`size-5 transition-transform duration-200 ${active ? "scale-110" : ""}`}
+                        aria-hidden="true"
+                      />
                       {badge ? (
                         <span
                           className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.625rem] font-semibold leading-4 text-bg"
@@ -1518,7 +1521,7 @@ function SelectMark({ state }: { state: boolean | "mixed" }) {
       {state === "mixed" ? (
         <span className="h-0.5 w-2.5 rounded-full bg-current" />
       ) : state ? (
-        <Check className="size-3.5" strokeWidth={3} />
+        <Check className="pop-in size-3.5" strokeWidth={3} />
       ) : null}
     </span>
   );
