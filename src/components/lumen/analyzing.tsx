@@ -1,34 +1,40 @@
-import { Sparkles, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAuditStore } from "@/lib/audit-store";
 
-/** Étapes affichées pendant l'attente : elles rassurent sans promettre de durées précises. */
-const URL_STEPS = [
-  "Chargement des pages du site",
-  "Lecture de la structure et des textes",
-  "Analyse de l’interface par l’IA",
-  "Rédaction des constats et des recommandations",
+type Step = { label: string; from: number };
+
+/** `from` : part de progression (0-100) à partir de laquelle l'étape devient active. */
+const URL_STEPS: Step[] = [
+  { label: "Chargement des pages du site", from: 0 },
+  { label: "Lecture de la structure et des textes", from: 20 },
+  { label: "Analyse de l’interface par l’IA", from: 45 },
+  { label: "Rédaction des constats", from: 72 },
 ];
-const IMAGE_STEPS = [
-  "Préparation de vos captures",
-  "Analyse visuelle de l’interface",
-  "Rédaction des constats et des recommandations",
+const IMAGE_STEPS: Step[] = [
+  { label: "Préparation de vos captures", from: 0 },
+  { label: "Analyse visuelle de l’interface", from: 25 },
+  { label: "Rédaction des constats", from: 70 },
 ];
-const STEP_SECONDS = 9;
+
+/** Progression « honnête » : rapide au début, ralentit, ne touche jamais 100 % avant le résultat. */
+function progressAt(seconds: number) {
+  return Math.min(94, 100 * (1 - Math.exp(-seconds / 26)));
+}
 
 export function Analyzing() {
   const url = useAuditStore((s) => s.url);
   const images = useAuditStore((s) => s.images);
   const engineMode = useAuditStore((s) => s.engineMode);
   const reset = useAuditStore((s) => s.reset);
-  const [elapsed, setElapsed] = useState(0);
+  const [seconds, setSeconds] = useState(0);
 
   useEffect(() => {
-    const started = Date.now();
+    const started = performance.now();
     const timer = window.setInterval(() => {
-      setElapsed(Math.floor((Date.now() - started) / 1000));
-    }, 1000);
+      setSeconds((performance.now() - started) / 1000);
+    }, 250);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -38,84 +44,138 @@ export function Analyzing() {
     .replace(/\/.*$/, "");
   const preview = images[0]?.previewUrl;
   const steps = images.length > 0 ? IMAGE_STEPS : URL_STEPS;
-  const stepIndex = Math.min(steps.length - 1, Math.floor(elapsed / STEP_SECONDS));
-  const slow = elapsed >= 45;
+  const progress = progressAt(seconds);
+  const activeIndex = steps.reduce(
+    (found, step, index) => (progress >= step.from ? index : found),
+    0,
+  );
+  const slow = seconds >= 45;
 
   return (
-    <div className="mx-auto flex min-h-[70dvh] w-full max-w-lg flex-col items-center justify-center px-5 py-12 text-center sm:py-16">
-      {preview ? (
-        <img
-          src={preview}
-          alt=""
-          className="lumen-enter mb-8 h-36 w-full max-w-64 rounded-lg object-cover shadow-border outline outline-1 -outline-offset-1 outline-ink/10 sm:mb-10 sm:h-40"
-        />
-      ) : (
-        <div className="lumen-enter mb-8 w-full max-w-sm rounded-lg bg-surface px-4 py-3 text-left shadow-border sm:mb-10">
-          <div className="mb-3 flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-wash" />
-            <span className="size-2 rounded-full bg-wash" />
-            <span className="size-2 rounded-full bg-wash" />
-          </div>
-          <p className="truncate text-caption text-muted">{host || "Interface"}</p>
-          <div className="mt-4 space-y-2">
-            <div className="h-2 w-2/3 rounded-full bg-wash" />
-            <div className="h-2 w-full rounded-full bg-wash" />
-            <div className="h-2 w-5/6 rounded-full bg-wash" />
+    <div className="relative mx-auto flex min-h-[calc(100dvh-5rem)] w-full max-w-md flex-col items-center px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 text-center sm:min-h-[70dvh] sm:justify-center sm:py-16">
+      <div
+        aria-hidden="true"
+        className="analyze-orb pointer-events-none absolute left-1/2 top-[8%] -z-10 size-72 -translate-x-1/2 rounded-full sm:size-96"
+      />
+
+      {/* Fenêtre « scannée » */}
+      <div className="lumen-enter relative w-full max-w-sm overflow-hidden rounded-2xl bg-surface text-left shadow-border">
+        <div className="flex items-center gap-2 border-b border-line/70 px-4 py-3">
+          <span className="size-2 rounded-full bg-wash" />
+          <span className="size-2 rounded-full bg-wash" />
+          <span className="size-2 rounded-full bg-wash" />
+          <span className="ml-2 min-w-0 flex-1 truncate rounded-pill bg-wash/70 px-3 py-1 text-caption text-muted">
+            {preview ? "Vos captures" : host || "Interface"}
+          </span>
+        </div>
+
+        <div className="relative">
+          {preview ? (
+            <img src={preview} alt="" className="h-44 w-full object-cover object-top sm:h-48" />
+          ) : (
+            <div className="space-y-3 p-4 sm:p-5">
+              <div className="analyze-sheen relative h-20 overflow-hidden rounded-xl bg-wash" />
+              <div className="space-y-2">
+                <div className="analyze-sheen relative h-2.5 w-2/3 overflow-hidden rounded-full bg-wash" />
+                <div className="analyze-sheen relative h-2.5 w-full overflow-hidden rounded-full bg-wash" />
+                <div className="analyze-sheen relative h-2.5 w-5/6 overflow-hidden rounded-full bg-wash" />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="analyze-sheen relative h-12 overflow-hidden rounded-lg bg-wash" />
+                <div className="analyze-sheen relative h-12 overflow-hidden rounded-lg bg-wash" />
+                <div className="analyze-sheen relative h-12 overflow-hidden rounded-lg bg-wash" />
+              </div>
+            </div>
+          )}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div className="analyze-beam absolute inset-x-0 top-0" />
           </div>
         </div>
-      )}
+      </div>
 
-      <p
-        className="lumen-shimmer text-xl font-medium tracking-tight"
+      {/* Titre et progression */}
+      <h2
+        className="lumen-enter-2 mt-8 text-xl font-medium tracking-tight text-ink sm:text-2xl"
         role="status"
         aria-atomic="true"
       >
-        {images.length > 0 ? "Analyse visuelle de vos captures" : "Analyse du site"}
-      </p>
+        {images.length > 0 ? "Analyse de vos captures" : "Analyse du site en cours"}
+      </h2>
 
-      <ol className="mt-5 w-full max-w-xs space-y-2 text-left" aria-label="Étapes de l’analyse">
-        {steps.map((label, index) => {
-          const state = index < stepIndex ? "done" : index === stepIndex ? "active" : "todo";
+      <div
+        className="lumen-enter-3 mt-5 w-full max-w-xs"
+        role="progressbar"
+        aria-label="Progression de l’analyse"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(progress)}
+      >
+        <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-wash">
+          <div
+            className="analyze-sheen relative h-full overflow-hidden rounded-full bg-gradient-to-r from-accent/70 to-accent transition-[width] duration-300 ease-linear"
+            style={{ width: `${Math.max(4, progress)}%` }}
+          />
+        </div>
+        <p className="mt-2 text-caption tabular-nums text-subtle">
+          {Math.floor(seconds)} s{engineMode === "ai" ? " · analyse par IA" : ""}
+        </p>
+      </div>
+
+      {/* Étapes */}
+      <ol
+        className="lumen-enter-4 mt-6 w-full max-w-xs space-y-3 text-left"
+        aria-label="Étapes de l’analyse"
+      >
+        {steps.map((step, index) => {
+          const state = index < activeIndex ? "done" : index === activeIndex ? "active" : "todo";
           return (
             <li
-              key={label}
+              key={step.label}
               aria-current={state === "active" ? "step" : undefined}
-              className={`flex items-center gap-3 text-sm transition-colors ${
-                state === "todo" ? "text-subtle" : state === "active" ? "text-ink" : "text-muted"
+              className={`flex items-center gap-3 text-sm transition-colors duration-500 ${
+                state === "todo"
+                  ? "text-subtle"
+                  : state === "active"
+                    ? "font-medium text-ink"
+                    : "text-muted"
               }`}
             >
-              <span
-                aria-hidden="true"
-                className={`size-2 shrink-0 rounded-full ${
-                  state === "active"
-                    ? "animate-pulse bg-accent"
-                    : state === "done"
-                      ? "bg-accent/60"
-                      : "bg-wash"
-                }`}
-              />
-              {label}
+              <span className="grid size-6 shrink-0 place-items-center" aria-hidden="true">
+                {state === "done" ? (
+                  <span className="analyze-pop grid size-5 place-items-center rounded-full bg-accent text-bg">
+                    <Check className="size-3" strokeWidth={3.5} />
+                  </span>
+                ) : state === "active" ? (
+                  <span className="analyze-spinner size-5 rounded-full" />
+                ) : (
+                  <span className="size-2 rounded-full bg-line" />
+                )}
+              </span>
+              <span key={state} className={state === "active" ? "analyze-step-in" : undefined}>
+                {step.label}
+              </span>
             </li>
           );
         })}
       </ol>
 
-      <p className="mt-5 max-w-sm text-sm leading-relaxed text-muted">
+      <p className="mt-6 max-w-xs text-sm leading-relaxed text-muted" aria-live="polite">
         {slow
-          ? "Cela prend un peu plus de temps que d’habitude : le site est volumineux ou le modèle IA est très sollicité. Votre analyse continue."
+          ? "Un peu plus long que d’habitude : le site est volumineux ou le modèle IA très sollicité. Votre analyse continue."
           : "Comptez en général 20 à 40 secondes."}
       </p>
 
-      <div className="mt-6 flex items-center gap-3">
-        {engineMode === "ai" ? (
-          <span className="inline-flex items-center gap-1.5 rounded-pill bg-surface px-3 py-1 text-caption font-medium text-ink shadow-border">
-            <Sparkles className="size-3.5 text-subtle" />
-            Analyse par IA
-          </span>
-        ) : null}
-        <Button type="button" variant="ghost" size="sm" onClick={reset}>
+      {/* Annuler : bien visible, large sur mobile */}
+      <div className="mt-auto w-full max-w-xs pt-8 sm:mt-8 sm:pt-0">
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          onClick={reset}
+          className="w-full border border-line"
+        >
           <X className="size-4" />
-          Annuler
+          Annuler l’analyse
         </Button>
       </div>
     </div>
