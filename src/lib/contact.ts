@@ -40,6 +40,12 @@ export const createContactRequest = createServerFn({ method: "POST" })
       values (${id}, ${data.name}, ${data.email}, ${data.message})
     `;
 
-    // Aucun e-mail n'est envoyé : les demandes sont consultables uniquement dans l'espace admin.
+    const { notifyNewMessage } = await import("./mailer.server");
+    await notifyNewMessage({
+      name: data.name,
+      email: data.email,
+      body: data.message,
+      context: "formulaire de contact",
+    });
     return { id };
   });

@@ -32,5 +32,11 @@ export const createDesignerContactRequest = createServerFn({ method: "POST" })
       values (${id}, null, null, ${data.designerId}, ${data.email}, ${data.message})
     `;
 
+    const { notifyNewMessage } = await import("./mailer.server");
+    await notifyNewMessage({
+      email: data.email,
+      body: data.message,
+      context: "demande d'accompagnement",
+    });
     return { id };
   });

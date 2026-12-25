@@ -2,10 +2,11 @@
  * Carte « Recevoir ce rapport par e-mail » (sans compte).
  * Envoie le score, les priorités et un lien vers le rapport complet ; le consentement à être recontacté est facultatif.
  */
-import { Check, Copy, Mail } from "lucide-react";
+import { Check, Copy, Mail, Send } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { SubmitIconButton } from "@/components/ui/submit-icon-button";
 import { Input } from "@/components/ui/input";
 import { emailReport } from "@/lib/report-email";
 import { track } from "@/lib/track";
@@ -101,7 +102,7 @@ export function EmailReportCard({
         <label className="sr-only" htmlFor="report-email">
           Votre adresse e-mail
         </label>
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="relative">
           <Input
             id="report-email"
             type="email"
@@ -113,17 +114,14 @@ export function EmailReportCard({
             autoCapitalize="none"
             enterKeyHint="send"
             required
-            className="sm:flex-1"
+            className="pr-14"
           />
-          <Button
-            type="submit"
-            size="lg"
+          <SubmitIconButton
+            icon={Send}
+            label="Envoyer le rapport"
+            visible={email.trim() !== ""}
             loading={busy}
-            disabled={email.trim() === ""}
-            className="sm:shrink-0"
-          >
-            {busy ? "Envoi…" : "Envoyer le rapport"}
-          </Button>
+          />
         </div>
         <label className="flex min-h-11 items-start gap-3 text-sm leading-snug text-muted">
           <input

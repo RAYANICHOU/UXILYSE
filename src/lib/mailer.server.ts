@@ -47,3 +47,28 @@ export async function sendMail(mail: {
     return { status: "failed", error: "Le service d'e-mail est injoignable." };
   }
 }
+
+/**
+ * Prévient le propriétaire d'un nouveau message de contact, par e-mail.
+ * Active seulement si ADMIN_NOTIFY_EMAIL est défini (en plus de RESEND_API_KEY et MAIL_FROM).
+ * N'échoue jamais : l'envoi du formulaire par le visiteur ne doit pas dépendre de l'e-mail.
+ */
+export async function notifyNewMessage(message: {
+  name?: string | null;
+  email: string;
+  body: string;
+  context?: string;
+}) {
+  const to = process.env.ADMIN_NOTIFY_EMAIL?.trim();
+  if (!to || !isMailConfigured()) return;
+  const site = process.env.SITE_URL?.trim().replace(/\/+$/, "") || "https://www.uxilyse.com";
+  const who = message.name ? `${message.name} <${message.email}>` : message.email;
+  const sending = sendMail({
+    to,
+    subject: `Nouveau message Uxilyse · ${message.email}`,
+    text: `${who} vous a écrit${message.context ? ` (${message.context})` : ""} :\n\n${message.body}\n\nRépondre depuis l'administration : ${site}/admin\nVous pouvez aussi répondre directement à cet e-mail.`,
+    replyTo: message.email,
+  }).catch(() => undefined);
+  // On n'attend pas plus de 4 secondes : la réponse au visiteur passe avant la notification.
+  await Promise.race([sending, new Promise((resolve) => setTimeout(resolve, 4_000))]);
+}

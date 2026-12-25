@@ -5,7 +5,7 @@
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { SubmitIconButton } from "@/components/ui/submit-icon-button";
 import { Input } from "@/components/ui/input";
 import { useAccountStore, type AccountUser } from "@/lib/account-store";
 import { checkAccountEmail, getAuthProviders, loginAccount, registerAccount } from "@/lib/accounts";
@@ -145,19 +145,23 @@ export function AuthPanel({
         <form onSubmit={submitEmail} className="grid gap-5">
           <label className="grid gap-2 text-sm font-medium text-ink">
             E-mail
-            <Input
-              type="email"
-              value={email}
-              onChange={(event) => {
-                setEmail(event.target.value);
-                setSocialOnly(null);
-              }}
-              autoComplete="email"
-              inputMode="email"
-              autoCapitalize="none"
-              placeholder="vous@exemple.com"
-              required
-            />
+            <span className="relative block">
+              <Input
+                type="email"
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  setSocialOnly(null);
+                }}
+                autoComplete="email"
+                inputMode="email"
+                autoCapitalize="none"
+                placeholder="vous@exemple.com"
+                required
+                className="pr-14"
+              />
+              <SubmitIconButton label="Continuer" visible={email.trim() !== ""} loading={busy} />
+            </span>
           </label>
           {socialOnly ? (
             <p role="status" className="rise-in -mt-1 text-caption text-muted">
@@ -165,9 +169,6 @@ export function AuthPanel({
               l'icône {socialOnly === "google" ? "Google" : "Facebook"} ci-dessous.
             </p>
           ) : null}
-          <Button type="submit" size="lg" loading={busy} className="w-full">
-            Continuer
-          </Button>
         </form>
       ) : (
         <form onSubmit={submit} className="rise-in grid gap-5">
@@ -194,14 +195,14 @@ export function AuthPanel({
                 required
                 minLength={mode === "register" ? 8 : 1}
                 maxLength={256}
-                className="pr-12"
+                className="pr-24"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((current) => !current)}
                 aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
                 aria-pressed={showPassword}
-                className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-muted transition-colors active:scale-95 [@media(hover:hover)]:hover:text-ink"
+                className={`absolute top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-muted transition-[color,right] duration-200 active:scale-95 [@media(hover:hover)]:hover:text-ink ${password === "" ? "right-1" : "right-12"}`}
               >
                 {showPassword ? (
                   <EyeOff key="off" className="icon-swap size-[18px]" />
@@ -209,6 +210,11 @@ export function AuthPanel({
                   <Eye key="on" className="icon-swap size-[18px]" />
                 )}
               </button>
+              <SubmitIconButton
+                label={mode === "login" ? "Se connecter" : "Créer mon compte"}
+                visible={password !== ""}
+                loading={busy}
+              />
             </span>
             {mode === "register" ? (
               <span className="text-caption font-normal text-subtle">
@@ -216,9 +222,6 @@ export function AuthPanel({
               </span>
             ) : null}
           </label>
-          <Button type="submit" size="lg" loading={busy} className="w-full">
-            {busy ? "Un instant…" : mode === "login" ? "Se connecter" : "Créer mon compte"}
-          </Button>
         </form>
       )}
       {social.length > 0 ? (

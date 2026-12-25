@@ -3,13 +3,13 @@
  * Si un clic ou une saisie ne fonctionne plus, commencer ici avant de modifier
  * le moteur d'audit ou les composants UI génériques.
  */
-import { ArrowRight, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AuthGate } from "@/components/lumen/auth-gate";
 import { Dropzone } from "@/components/lumen/dropzone";
-import { Button } from "@/components/ui/button";
+import { SubmitIconButton } from "@/components/ui/submit-icon-button";
 import { Input } from "@/components/ui/input";
 import { compressImage, isImageFile } from "@/lib/compress-image";
 import { useAccountStore } from "@/lib/account-store";
@@ -208,15 +208,13 @@ export function Landing() {
           aria-busy={!ready}
           className="lumen-enter-4 mt-8 w-full max-w-xl sm:mt-10"
         >
-          <div
-            className={`flex flex-col gap-3 sm:flex-row sm:items-center ${images.length > 0 ? "justify-center" : ""}`}
-          >
+          <div className="flex justify-center">
             {images.length === 0 ? (
-              <div className="landing-search-sheen relative min-w-0 sm:flex-1">
+              <div className="landing-search-sheen relative min-w-0 flex-1">
                 <Input
                   ref={urlInputRef}
                   disabled={!ready}
-                  className="relative z-10 min-w-0 bg-transparent shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:flex-1"
+                  className="relative z-10 min-w-0 bg-transparent pr-14 shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
                   value={url}
                   onChange={(event) => setUrl(event.target.value)}
                   placeholder="https://votre-produit.com"
@@ -228,24 +226,28 @@ export function Landing() {
                   spellCheck={false}
                   aria-label="Adresse du site à auditer"
                 />
+                <SubmitIconButton
+                  label="Analyser"
+                  visible={url.trim() !== ""}
+                  loading={!ready}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void submit();
+                  }}
+                />
               </div>
-            ) : null}
-            <Button
-              type="submit"
-              size="lg"
-              disabled={!ready}
-              className={images.length > 0 ? "w-fit self-center" : "w-full sm:w-auto"}
-              onClick={(event) => {
-                event.preventDefault();
-                void submit();
-              }}
-            >
-              {!ready ? "Préparation…" : images.length > 0 ? "Analyser les captures" : "Analyser"}
-              <ArrowRight
-                className="size-4 transition-transform duration-200 [@media(hover:hover)]:group-hover/btn:translate-x-0.5"
-                strokeWidth={1.8}
+            ) : (
+              <SubmitIconButton
+                floating={false}
+                label="Analyser les captures"
+                visible
+                loading={!ready}
+                onClick={(event) => {
+                  event.preventDefault();
+                  void submit();
+                }}
               />
-            </Button>
+            )}
           </div>
           <div className="mt-4">
             <Dropzone />
