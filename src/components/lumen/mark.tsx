@@ -48,10 +48,7 @@ export function LumenLogo({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-1.5 sm:gap-2.5 ${className}`}>
       <LumenMark className="size-7" />
-      <span
-        aria-hidden="true"
-        className="h-6 w-px rounded-full bg-current opacity-30 max-sm:hidden"
-      />
+      <span aria-hidden="true" className="h-6 w-0.5 rounded-full bg-accent max-sm:hidden" />
       <LumenWordmark className="h-7 w-auto" />
     </span>
   );
