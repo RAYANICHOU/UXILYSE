@@ -161,7 +161,7 @@ export function Dropzone() {
               ? "border-accent/60 bg-accent/10 text-accent"
               : pageDrag
                 ? "border-accent/35 text-accent"
-                : "border-transparent text-muted hover:text-ink",
+                : "border-transparent text-ink/70 hover:text-ink",
           )}
         >
           <ImagePlus className="size-4" strokeWidth={1.7} />
@@ -169,8 +169,12 @@ export function Dropzone() {
             "Préparation…"
           ) : (
             <>
-              <span className="sm:hidden">ou ajoutez des captures d’écran</span>
-              <span className="hidden sm:inline">ou déposez des captures d'écran</span>
+              <span className="sm:hidden">
+                ou ajoutez des <span className="dropzone-link">captures d’écran</span>
+              </span>
+              <span className="hidden sm:inline">
+                ou déposez des <span className="dropzone-link">captures d'écran</span>
+              </span>
             </>
           )}
         </button>

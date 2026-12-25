@@ -1274,14 +1274,18 @@ textarea:user-invalid {
 
 /* Mot qui change dans le titre de l'accueil (un seul tour). */
 .rotating-word {
-  display: grid;
-  justify-items: center;
+  display: inline-grid;
+  justify-items: start;
   /* On ne coupe que le haut et le bas : horizontalement, rien ne doit jamais être rogné. */
   clip-path: inset(0 -3em);
   margin-block: -0.14em;
   padding-block: 0.14em;
   color: var(--color-accent);
   white-space: nowrap;
+}
+
+.rotating-word[data-armed="true"] {
+  transition: width 0.7s var(--ease-out);
 }
 
 .rotating-word-item {
@@ -1313,4 +1317,18 @@ textarea:user-invalid {
   .rotating-word-item {
     transition: none !important;
   }
+}
+
+/* Lien discret « captures d'écran » : signale le clic sans remettre de cadre. */
+.dropzone-link {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.28em;
+  transition: text-decoration-color 0.2s var(--ease-out);
+}
+
+button:hover > * > .dropzone-link,
+button:hover > .dropzone-link {
+  text-decoration-color: currentColor;
 }
