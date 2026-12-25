@@ -1207,38 +1207,15 @@ textarea:user-invalid {
   }
 }
 
-/* Étapes « Comment fonctionne l'audit » : grille sur écran large, pile au scroll sur mobile */
-.steps-stack-list {
-  display: grid;
-  gap: 1rem;
+/* Carrousel des étapes : sans barre de défilement */
+.steps-track {
+  scrollbar-width: none;
 }
-@media (min-width: 640px) {
-  .steps-stack-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.5rem;
-  }
+.steps-track::-webkit-scrollbar {
+  display: none;
 }
-@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
-  .steps-stack {
-    height: 260svh;
-  }
-  .steps-stack-sticky {
-    position: sticky;
-    top: 5.5rem;
-  }
-  .steps-stack-list {
-    gap: 0;
-    padding-bottom: 3.75rem;
-  }
-  .steps-stack-list > .landing-glass-step {
-    grid-area: 1 / 1;
-    z-index: var(--z, 1);
-    opacity: var(--o, 1);
-    transform: translateY(var(--y, 0px)) scale(var(--s, 1));
-    transform-origin: 50% 0;
-    background: var(--color-surface);
-    backdrop-filter: none;
-    will-change: transform, opacity;
-    transition: none;
+@media (prefers-reduced-motion: reduce) {
+  .steps-track {
+    scroll-behavior: auto;
   }
 }
