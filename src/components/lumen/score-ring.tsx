@@ -54,7 +54,7 @@ export function ScoreRing({ score, size = 168 }: { score: number; size?: number 
         />
       </svg>
       <div className="absolute inset-0 grid place-items-center" aria-hidden="true">
-        <span className="text-5xl font-medium tracking-tight tabular-nums text-ink">
+        <span className="font-display text-5xl font-medium tracking-tight tabular-nums text-ink">
           {Math.round(shown)}
         </span>
       </div>
