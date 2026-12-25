@@ -46,9 +46,12 @@ function LumenWordmark({ className }: { className?: string }) {
 /** Logo complet : symbole, filet de séparation, puis le mot. */
 export function LumenLogo({ className = "" }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-2 ${className}`}>
+    <span className={`inline-flex items-center gap-1.5 sm:gap-2.5 ${className}`}>
       <LumenMark className="size-7" />
-      <span aria-hidden="true" className="h-5 w-px rounded-full bg-line" />
+      <span
+        aria-hidden="true"
+        className="h-6 w-px rounded-full bg-current opacity-30 max-sm:hidden"
+      />
       <LumenWordmark className="h-7 w-auto" />
     </span>
   );

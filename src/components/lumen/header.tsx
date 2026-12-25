@@ -4,7 +4,7 @@
  * tokens de couleur dans styles.css.
  */
 import { Link, useRouterState } from "@tanstack/react-router";
-import { MessageCircle, Plus, UserRound } from "lucide-react";
+import { ArrowUpRight, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { LumenLogo, LumenMark } from "@/components/lumen/mark";
@@ -21,12 +21,22 @@ export function Header() {
   const refreshAccount = useAccountStore((s) => s.refresh);
   const [menuOpen, setMenuOpen] = useState(false);
   const showNewAudit = phase === "report" && pathname === "/";
+  const showAuditLink = showNewAudit || pathname !== "/";
   const showContact = pathname !== "/designers";
 
   // Le menu se referme à chaque changement de page et avec la touche Échap.
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -61,37 +71,65 @@ export function Header() {
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   }, []);
 
-  const menuItem =
-    "flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-body text-ink transition-colors hover:bg-wash focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
-  const itemMotion = (index: number) => ({
-    transitionDelay: menuOpen ? `${70 + index * 45}ms` : "0ms",
-  });
-  const itemState = menuOpen ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0";
   const bar =
     "absolute left-0 h-[1.75px] w-full rounded-full bg-current transition-all duration-300 ease-[var(--ease-out)]";
+  const row =
+    "menu-item group flex items-center justify-between border-b border-white/10 py-5 text-left font-display text-[2rem] leading-none tracking-tight text-[#f5f5f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+  const delay = (index: number) => ({
+    transitionDelay: menuOpen ? `${260 + index * 80}ms` : "0ms",
+  });
+  const links = [
+    showAuditLink
+      ? {
+          key: "audit",
+          to: "/" as const,
+          label: showNewAudit ? "Nouvel audit" : "Auditer mon site",
+          onClick: reset,
+        }
+      : null,
+    showContact ? { key: "contact", to: "/designers" as const, label: "Nous contacter" } : null,
+    {
+      key: "compte",
+      to: "/compte" as const,
+      label: account ? "Mon compte" : "Se connecter",
+      hint: account?.name,
+    },
+  ].filter((item) => item !== null);
 
   return (
-    <header className="relative z-50 flex items-center justify-between px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-16 sm:py-5 lg:px-20">
+    <header
+      className={`relative z-50 flex items-center justify-between px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-16 sm:py-5 lg:px-20 ${
+        menuOpen ? "max-sm:text-[#f5f5f7]" : ""
+      }`}
+    >
       {/* Fond qui referme le menu mobile au toucher. */}
       <button
         type="button"
         tabIndex={-1}
         aria-hidden="true"
         onClick={() => setMenuOpen(false)}
-        className={`fixed inset-0 bg-bg/60 backdrop-blur-sm transition-opacity duration-300 sm:hidden ${
+        className={`fixed inset-0 bg-black/40 transition-opacity duration-500 sm:hidden ${
           menuOpen ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       />
       <Link
         to="/"
-        onClick={() => reset()}
-        className="relative flex min-h-11 items-center text-ink"
+        onClick={() => {
+          reset();
+          setMenuOpen(false);
+        }}
+        className={`relative z-10 flex min-h-11 items-center transition-colors duration-500 ${
+          menuOpen ? "max-sm:text-[#f5f5f7]" : "text-ink"
+        }`}
         aria-label="Uxilyse, accueil"
       >
-        <LumenMark className="size-8 sm:hidden" />
-        <LumenLogo className="max-sm:hidden" />
+        <LumenLogo />
       </Link>
-      <div className="relative flex items-center gap-1.5">
+      <div
+        className={`relative z-10 flex items-center gap-1.5 ${
+          menuOpen ? "max-sm:[&_button]:text-[#f5f5f7] max-sm:[&_button:hover]:bg-white/10" : ""
+        }`}
+      >
         {showNewAudit ? (
           <Button
             variant="ghost"
@@ -130,9 +168,9 @@ export function Header() {
           aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
           aria-expanded={menuOpen}
           aria-controls="menu-mobile"
-          className="relative inline-flex size-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-wash hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:hidden"
+          className="relative inline-flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-wash focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:hidden"
         >
-          <span className="relative block h-3.5 w-[18px]">
+          <span className="relative block h-3.5 w-[20px]">
             <span className={`${bar} top-0 ${menuOpen ? "translate-y-[6px] rotate-45" : ""}`} />
             <span className={`${bar} top-[6px] ${menuOpen ? "scale-x-0 opacity-0" : ""}`} />
             <span
@@ -146,52 +184,51 @@ export function Header() {
         id="menu-mobile"
         aria-label="Menu"
         inert={!menuOpen}
-        className={`absolute inset-x-3 top-full origin-top rounded-lg border border-line bg-surface p-2 shadow-border backdrop-blur-xl transition-[opacity,transform,visibility] duration-300 ease-[var(--ease-out)] sm:hidden ${
-          menuOpen
-            ? "visible translate-y-0 scale-100 opacity-100"
-            : "invisible -translate-y-2 scale-[0.97] opacity-0"
-        }`}
+        data-open={menuOpen}
+        className="menu-panel fixed inset-x-0 top-0 flex h-[min(80dvh,640px)] flex-col overflow-hidden px-5 pb-8 pt-[calc(max(1rem,env(safe-area-inset-top))+4.75rem)] sm:hidden"
       >
-        {showNewAudit ? (
-          <button
-            type="button"
-            onClick={() => {
-              reset();
-              setMenuOpen(false);
-            }}
-            style={itemMotion(0)}
-            className={`${menuItem} transition-[opacity,transform,background-color] duration-300 ${itemState}`}
-          >
-            <Plus className="size-4 text-muted" strokeWidth={1.8} />
-            Nouvel audit
-          </button>
-        ) : null}
-        {showContact ? (
-          <Link
-            to="/designers"
-            style={itemMotion(showNewAudit ? 1 : 0)}
-            className={`${menuItem} transition-[opacity,transform,background-color] duration-300 ${itemState}`}
-          >
-            <MessageCircle className="size-4 text-muted" strokeWidth={1.8} />
-            Nous contacter
-          </Link>
-        ) : null}
-        <Link
-          to="/compte"
-          style={itemMotion((showNewAudit ? 1 : 0) + (showContact ? 1 : 0))}
-          className={`${menuItem} transition-[opacity,transform,background-color] duration-300 ${itemState}`}
+        <LumenMark className="pointer-events-none absolute -bottom-10 -right-8 size-64 text-white/[0.07]" />
+        <ul className="relative">
+          {links.map((item, index) => (
+            <li key={item.key}>
+              <Link
+                to={item.to}
+                onClick={() => {
+                  item.onClick?.();
+                  setMenuOpen(false);
+                }}
+                style={delay(index)}
+                className={row}
+              >
+                <span className="flex items-baseline gap-3">
+                  <span className="font-sans text-sm tracking-normal text-white/40">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  {item.label}
+                </span>
+                <span className="flex items-center gap-2">
+                  {item.hint ? (
+                    <span className="max-w-[7rem] truncate font-sans text-caption tracking-normal text-white/50">
+                      {item.hint}
+                    </span>
+                  ) : null}
+                  <ArrowUpRight
+                    className="size-6 text-[#7db7ff] transition-transform duration-300 group-active:translate-x-0.5 group-active:-translate-y-0.5"
+                    strokeWidth={1.6}
+                  />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p
+          style={delay(links.length)}
+          className="menu-item relative mt-auto font-display text-title leading-tight tracking-tight text-white/90"
         >
-          <span className="relative">
-            <UserRound className="size-4 text-muted" strokeWidth={1.8} />
-            {account ? (
-              <span className="absolute -right-1 -top-1 size-2 rounded-full bg-praise ring-2 ring-surface" />
-            ) : null}
-          </span>
-          <span className="min-w-0 flex-1 truncate">{account ? "Mon compte" : "Se connecter"}</span>
-          {account ? (
-            <span className="max-w-[40%] truncate text-caption text-subtle">{account.name}</span>
-          ) : null}
-        </Link>
+          Voir clair,
+          <br />
+          agir juste<span className="text-[#7db7ff]">.</span>
+        </p>
       </nav>
     </header>
   );

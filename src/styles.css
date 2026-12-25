@@ -1216,3 +1216,47 @@ textarea:user-invalid {
 :root[data-theme="dark"] .landing-glass-step {
   border-color: color-mix(in oklab, var(--color-line) 62%, transparent);
 }
+
+/* Menu mobile : panneau plein qui se dévoile avec un bord inférieur courbe. */
+.menu-panel {
+  background: #1d1d1f;
+  color: #f5f5f7;
+  clip-path: ellipse(55% 0% at 50% 0%);
+  visibility: hidden;
+  transition:
+    clip-path 0.7s cubic-bezier(0.76, 0, 0.24, 1),
+    visibility 0s linear 0.7s;
+}
+
+.menu-panel[data-open="true"] {
+  clip-path: ellipse(160% 100% at 50% 0%);
+  visibility: visible;
+  transition:
+    clip-path 0.75s cubic-bezier(0.76, 0, 0.24, 1),
+    visibility 0s;
+}
+
+:root[data-theme="dark"] .menu-panel {
+  background: #0f1626;
+}
+
+.menu-item {
+  opacity: 0;
+  transform: translateY(1.5rem);
+  transition:
+    opacity 0.5s var(--ease-out),
+    transform 0.6s var(--ease-out);
+}
+
+.menu-panel[data-open="true"] .menu-item {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-panel,
+  .menu-panel[data-open="true"],
+  .menu-item {
+    transition: none;
+  }
+}
