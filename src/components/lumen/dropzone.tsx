@@ -120,7 +120,7 @@ export function Dropzone() {
           }}
           disabled={busy}
           className={cn(
-            "flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-5 text-sm text-muted transition-[background-color,border-color,box-shadow,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+            "flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-3 text-sm sm:py-5 text-muted transition-[background-color,border-color,box-shadow,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
             dragging
               ? "border-ink/30 bg-surface/65 shadow-border backdrop-blur-md"
               : "border-line/70 bg-surface/35 backdrop-blur-md hover:border-line hover:bg-surface/55 hover:text-ink",
