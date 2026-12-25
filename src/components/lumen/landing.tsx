@@ -255,17 +255,17 @@ export function Landing() {
           </div>
         </form>
 
-        <div className="mt-14 flex w-full max-w-xl flex-wrap items-center justify-center gap-x-2 gap-y-3 sm:mt-16">
-          <p className="mb-1 w-full text-center text-caption text-subtle">Ou essayez avec</p>
+        <div className="mt-10 flex w-full max-w-xl flex-wrap items-center justify-center gap-x-2 gap-y-3 sm:mt-12">
+          <p className="mb-1 w-full text-center text-sm text-muted">Essayer avec un exemple</p>
           {SAMPLES.map((sample) => (
             <button
               key={sample.url}
               type="button"
               onClick={() => {
                 setUrl(sample.url);
-                void submit(sample.url);
+                urlInputRef.current?.focus({ preventScroll: true });
               }}
-              disabled={!ready || images.length > 0}
+              disabled={images.length > 0}
               className="h-10 rounded-pill bg-surface px-4 text-sm text-ink shadow-border transition-[background-color,transform] duration-150 hover:bg-wash active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40"
             >
               {sample.label}
@@ -330,7 +330,7 @@ export function Landing() {
         >
           <h2
             id="how-it-works-heading"
-            className="mb-5 text-center text-caption font-medium tracking-wide text-subtle uppercase sm:mb-8"
+            className="mb-5 text-center text-caption font-medium tracking-wide text-muted uppercase sm:mb-8"
           >
             Comment fonctionne l’audit
           </h2>

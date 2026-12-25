@@ -123,7 +123,7 @@ export function Dropzone() {
             "flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-3 text-sm sm:py-5 text-muted transition-[background-color,border-color,box-shadow,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
             dragging
               ? "border-ink/30 bg-surface/65 shadow-border backdrop-blur-md"
-              : "border-line/70 bg-surface/35 backdrop-blur-md hover:border-line hover:bg-surface/55 hover:text-ink",
+              : "border-line bg-surface/35 backdrop-blur-md hover:border-line hover:bg-surface/55 hover:text-ink",
           )}
         >
           <ImagePlus className="size-4" strokeWidth={1.7} />
@@ -131,8 +131,8 @@ export function Dropzone() {
             "Préparation…"
           ) : (
             <>
-              <span className="sm:hidden">Ou ajoutez des captures d’écran</span>
-              <span className="hidden sm:inline">Ou déposez des captures d'écran</span>
+              <span className="sm:hidden">Ajouter des captures d’écran</span>
+              <span className="hidden sm:inline">Déposer des captures d'écran</span>
             </>
           )}
         </button>
