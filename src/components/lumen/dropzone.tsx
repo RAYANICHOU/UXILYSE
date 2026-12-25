@@ -161,7 +161,7 @@ export function Dropzone() {
               ? "border-accent/60 bg-accent/10 text-accent"
               : pageDrag
                 ? "border-accent/35 text-accent"
-                : "border-transparent text-ink/70 hover:text-ink",
+                : "border-transparent text-ink",
           )}
         >
           <ImagePlus className="size-4" strokeWidth={1.7} />

@@ -1277,9 +1277,7 @@ textarea:user-invalid {
   display: inline-grid;
   justify-items: start;
   /* On ne coupe que le haut et le bas : horizontalement, rien ne doit jamais être rogné. */
-  clip-path: inset(0 -3em);
-  margin-block: -0.14em;
-  padding-block: 0.14em;
+  clip-path: inset(-0.12em -3em);
   color: var(--color-accent);
   white-space: nowrap;
 }
@@ -1325,10 +1323,4 @@ textarea:user-invalid {
   text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.28em;
-  transition: text-decoration-color 0.2s var(--ease-out);
-}
-
-button:hover > * > .dropzone-link,
-button:hover > .dropzone-link {
-  text-decoration-color: currentColor;
 }
