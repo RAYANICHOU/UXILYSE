@@ -1,0 +1,247 @@
+/**
+ * Page « Mon compte » : inscription, connexion et historique des audits.
+ * Si l'historique est vide ou ne s'ouvre pas, voir src/lib/accounts.ts (listMyAudits, getMyAudit).
+ */
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ArrowDownRight, ArrowUpRight, ChevronRight, LogOut, Minus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { AuthPanel } from "@/components/lumen/auth-panel";
+import { Header } from "@/components/lumen/header";
+import { Button } from "@/components/ui/button";
+import { useAccountStore } from "@/lib/account-store";
+import {
+  deleteMyAudit,
+  getMyAudit,
+  listMyAudits,
+  logoutAccount,
+  type AccountAuditItem,
+} from "@/lib/accounts";
+import { useAuditStore } from "@/lib/audit-store";
+
+export const Route = createFileRoute("/compte")({
+  head: () => ({
+    meta: [{ title: "Mon compte · Uxilyse" }, { name: "robots", content: "noindex" }],
+  }),
+  component: AccountPage,
+});
+
+function AccountPage() {
+  const user = useAccountStore((s) => s.user);
+  const loaded = useAccountStore((s) => s.loaded);
+  const refresh = useAccountStore((s) => s.refresh);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  return (
+    <div className="min-h-dvh bg-bg text-ink">
+      <Header />
+      <main className="mx-auto w-full max-w-2xl px-5 pb-24 pt-4 sm:px-8">
+        {!loaded ? (
+          <div className="h-64 animate-pulse rounded-2xl bg-wash" aria-hidden="true" />
+        ) : user ? (
+          <History name={user.name} email={user.email} />
+        ) : (
+          <AuthForm />
+        )}
+      </main>
+    </div>
+  );
+}
+
+function AuthForm() {
+  return (
+    <section className="lumen-enter">
+      <p className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">Mon compte</p>
+      <h1 className="mt-2 text-display font-medium tracking-tight text-ink">
+        Retrouvez vos audits
+      </h1>
+      <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
+        Vos audits sont conservés dans votre historique, sans limite de 30 jours, et vous suivez
+        l’évolution du score d’un même site.
+      </p>
+      <div className="mt-7 rounded-2xl border border-line/70 bg-surface p-5 shadow-border sm:p-6">
+        <AuthPanel returnTo="/compte" />
+      </div>
+    </section>
+  );
+}
+
+type SiteTrend = { delta: number | null };
+
+/** Écart de score entre l'audit et le précédent du même site (liste triée du plus récent au plus ancien). */
+function trendsById(items: AccountAuditItem[]) {
+  const trends = new Map<string, SiteTrend>();
+  const lastByKey = new Map<string, number | null>();
+  for (const item of [...items].reverse()) {
+    const key = item.url ?? `captures-${item.productName ?? item.id}`;
+    const previous = lastByKey.get(key);
+    trends.set(item.id, {
+      delta: previous != null && item.score != null ? item.score - previous : null,
+    });
+    lastByKey.set(key, item.score);
+  }
+  return trends;
+}
+
+function History({ name, email }: { name: string; email: string }) {
+  const navigate = useNavigate();
+  const setUser = useAccountStore((s) => s.setUser);
+  const openRecord = useAuditStore((s) => s.openRecord);
+  const [items, setItems] = useState<AccountAuditItem[] | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setItems(await listMyAudits());
+    } catch {
+      setItems([]);
+      toast.error("Impossible de charger votre historique.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const trends = useMemo(() => trendsById(items ?? []), [items]);
+
+  async function open(id: string) {
+    setOpening(id);
+    try {
+      openRecord(await getMyAudit({ data: { id } }));
+      await navigate({ to: "/" });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible d'ouvrir cet audit.");
+      setOpening(null);
+    }
+  }
+
+  async function remove(id: string) {
+    const previous = items;
+    setItems((current) => current?.filter((item) => item.id !== id) ?? current);
+    try {
+      await deleteMyAudit({ data: { id } });
+    } catch {
+      setItems(previous);
+      toast.error("Suppression impossible.");
+    }
+  }
+
+  async function signOut() {
+    await logoutAccount();
+    setUser(null);
+    toast.success("Vous êtes déconnecté");
+  }
+
+  return (
+    <section className="lumen-enter">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">Mon compte</p>
+          <h1 className="mt-2 truncate text-display font-medium tracking-tight text-ink">
+            Bonjour {name.split(" ")[0]}
+          </h1>
+          <p className="mt-1 truncate text-sm text-muted">{email}</p>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => void signOut()}
+          className="shrink-0 gap-1.5"
+        >
+          <LogOut className="size-3.5" />
+          Quitter
+        </Button>
+      </div>
+
+      <div className="mt-8 flex items-end justify-between gap-4">
+        <h2 className="text-xl font-medium tracking-tight text-ink">Historique des audits</h2>
+        <Button asChild size="sm">
+          <Link to="/">Nouvel audit</Link>
+        </Button>
+      </div>
+
+      {items === null ? (
+        <div className="mt-4 space-y-3" aria-hidden="true">
+          {[0, 1, 2].map((key) => (
+            <div key={key} className="h-20 animate-pulse rounded-xl bg-wash" />
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <p className="mt-4 rounded-2xl border border-dashed border-line p-6 text-sm leading-relaxed text-muted">
+          Aucun audit enregistré pour l’instant. Lancez une analyse : elle apparaîtra ici
+          automatiquement tant que vous êtes connecté.
+        </p>
+      ) : (
+        <ul className="mt-4 space-y-3">
+          {items.map((item, index) => {
+            const delta = trends.get(item.id)?.delta ?? null;
+            return (
+              <li
+                key={item.id}
+                className="rise-in relative rounded-xl border border-line/70 bg-surface shadow-border"
+                style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}
+              >
+                <button
+                  type="button"
+                  onClick={() => void open(item.id)}
+                  disabled={opening === item.id}
+                  className="flex min-h-[4.5rem] w-full items-center gap-4 rounded-xl p-4 pr-14 text-left active:bg-wash"
+                >
+                  <span className="grid size-12 shrink-0 place-items-center rounded-full bg-wash text-lg font-medium tabular-nums text-ink">
+                    {item.score ?? "–"}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-ink">
+                      {item.productName ?? "Audit"}
+                    </span>
+                    <span className="block truncate text-caption text-muted">
+                      {item.url?.replace(/^https?:\/\//, "").replace(/\/$/, "") ??
+                        "Audit sur captures"}
+                      {" · "}
+                      {new Intl.DateTimeFormat("fr-FR", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      }).format(item.createdAt)}
+                    </span>
+                    {delta !== null ? (
+                      <span
+                        className={`mt-1 inline-flex items-center gap-1 text-caption font-medium ${
+                          delta > 0 ? "text-praise" : delta < 0 ? "text-critical" : "text-subtle"
+                        }`}
+                      >
+                        {delta > 0 ? (
+                          <ArrowUpRight className="size-3.5" />
+                        ) : delta < 0 ? (
+                          <ArrowDownRight className="size-3.5" />
+                        ) : (
+                          <Minus className="size-3.5" />
+                        )}
+                        {delta === 0
+                          ? "Score stable"
+                          : `${delta > 0 ? "+" : ""}${delta} points depuis le précédent audit`}
+                      </span>
+                    ) : null}
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void remove(item.id)}
+                  aria-label={`Supprimer l’audit ${item.productName ?? ""}`}
+                  className="absolute right-1 top-1 grid size-11 place-items-center rounded-full text-subtle active:bg-wash [@media(hover:hover)]:hover:text-critical"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

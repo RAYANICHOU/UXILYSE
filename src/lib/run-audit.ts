@@ -574,13 +574,15 @@ function parseModelJson(text: string): unknown {
 export type RunAuditResult =
   | {
       ok: true;
+      /** Identifiant de l'audit enregistré côté serveur. */
+      auditId?: string;
       report: AuditReport;
       screenshot?: { mime: string; base64: string };
       site?: SiteAudit;
     }
   | {
       ok: false;
-      errorKind: "input" | "unreachable" | "unavailable";
+      errorKind: "input" | "unreachable" | "unavailable" | "auth_required";
       error: string;
     };
 
@@ -822,6 +824,17 @@ export const runAudit = createServerFn({ method: "POST" })
       };
     }
 
+    // Le premier audit est libre ; les suivants demandent un compte (cookie posé après un audit réussi).
+    const { getSessionUser, hasUsedFreeAudit } = await import("./account-session.server");
+    const signedInUser = await getSessionUser();
+    if (!signedInUser && hasUsedFreeAudit()) {
+      return {
+        ok: false,
+        errorKind: "auth_required",
+        error: "Créez un compte gratuit ou connectez-vous pour lancer un nouvel audit.",
+      };
+    }
+
     await sql`
       insert into audit_requests (id, url, image_count, status)
       values (
@@ -836,6 +849,7 @@ export const runAudit = createServerFn({ method: "POST" })
       const result = await executeAudit(data);
       const durationMs = Date.now() - startedAt;
       if (result.ok) {
+        result.auditId = id;
         await sql`
           update audit_requests
           set status = 'succeeded', duration_ms = ${durationMs},
@@ -845,6 +859,8 @@ export const runAudit = createServerFn({ method: "POST" })
             error_kind = null, error_message = null
           where id = ${id}
         `;
+        await saveForSignedInUser(id, data, result);
+        if (!signedInUser) (await import("./account-session.server")).markFreeAuditUsed();
       } else {
         await sql`
           update audit_requests
@@ -869,6 +885,28 @@ export const runAudit = createServerFn({ method: "POST" })
       throw error;
     }
   });
+
+/** Ajoute l'audit à l'historique du compte quand l'utilisateur est connecté (sans jamais faire échouer l'audit). */
+async function saveForSignedInUser(
+  id: string,
+  data: AuditInput,
+  result: Extract<RunAuditResult, { ok: true }>,
+) {
+  try {
+    const { getSessionUser, saveAuditForUser } = await import("./account-session.server");
+    const user = await getSessionUser();
+    if (!user) return;
+    await saveAuditForUser(user.id, {
+      id,
+      url: auditUrlForStorage(data.images.length > 0 ? undefined : data.url?.trim()),
+      imageCount: data.images.length,
+      report: result.report,
+      site: result.site ?? null,
+    });
+  } catch (error) {
+    console.error("[lumen] failed to save audit for user", error);
+  }
+}
 
 async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
   const url = data.images.length > 0 ? undefined : data.url?.trim() || undefined;

@@ -47,6 +47,7 @@
     0px 0px 0px 1px rgba(0, 0, 0, 0.06), 0px 1px 2px -1px rgba(0, 0, 0, 0.06),
     0px 12px 32px -10px rgba(0, 0, 0, 0.12);
   --shadow-soft: 0 2px 16px -4px rgba(0, 0, 0, 0.08);
+  --field-border: color-mix(in oklab, var(--color-ink) 8%, transparent);
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-quick: 400ms;
@@ -74,6 +75,7 @@
     0px 0px 0px 1px rgb(255 255 255 / 0.12), 0px 1px 2px -1px rgb(0 0 0 / 0.25),
     0px 12px 32px -10px rgb(0 0 0 / 0.42);
   --shadow-soft: 0 2px 16px -4px rgb(0 0 0 / 0.3);
+  --field-border: color-mix(in oklab, var(--color-ink) 12%, transparent);
 }
 
 .landing-grid-background {
@@ -259,8 +261,6 @@
   background: color-mix(in oklab, var(--color-surface) 82%, transparent);
 }
 
-:root[data-theme="dark"] .contact-page input,
-:root[data-theme="dark"] .contact-page textarea,
 :root[data-theme="dark"] .contact-page button.bg-surface {
   border: 1px solid color-mix(in oklab, var(--color-line) 62%, transparent);
 }
@@ -826,23 +826,6 @@
 }
 
 /* ---------- Écran d'attente de l'analyse ---------- */
-@keyframes analyze-scan {
-  0% {
-    transform: translateY(-100%);
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  85% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-}
-
 @keyframes analyze-float {
   0%,
   100% {
@@ -901,19 +884,6 @@
   filter: blur(8px);
 }
 
-.analyze-beam {
-  height: 100%;
-  background: linear-gradient(
-    to bottom,
-    transparent calc(100% - 4.5rem),
-    color-mix(in oklab, var(--color-accent) 20%, transparent) calc(100% - 1rem),
-    color-mix(in oklab, var(--color-accent) 50%, transparent)
-  );
-  border-bottom: 1.5px solid color-mix(in oklab, var(--color-accent) 70%, transparent);
-  animation: analyze-scan 2.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
-  will-change: transform, opacity;
-}
-
 .analyze-sheen::after {
   content: "";
   position: absolute;
@@ -943,15 +913,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .analyze-orb,
-  .analyze-beam,
   .analyze-sheen::after,
   .analyze-spinner,
   .analyze-step-in,
   .analyze-pop {
     animation: none;
-  }
-  .analyze-beam {
-    display: none;
   }
 }
 
@@ -1022,12 +988,60 @@
 }
 
 /* Apparition au défilement, sans JavaScript, là où le navigateur le permet. */
+@keyframes finding-scroll {
+  0% {
+    opacity: 0;
+    transform: translateY(32px) scale(0.97);
+  }
+  22% {
+    opacity: 1;
+    transform: none;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes finding-pill {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  18% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  38%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
 @supports (animation-timeline: view()) {
-  .report-finding,
   .landing-glass-step {
     animation: reveal-on-scroll linear backwards;
     animation-timeline: view();
     animation-range: entry 0% entry 40%;
+  }
+
+  .report-finding {
+    animation: finding-scroll linear both;
+    animation-timeline: view();
+    animation-range: cover 0% cover 100%;
+  }
+
+  .report-finding .finding-pill {
+    animation: finding-pill linear both;
+    animation-timeline: view();
+    animation-range: cover 0% cover 100%;
   }
 }
 
@@ -1037,7 +1051,141 @@
   .rise-in,
   .sheet-in,
   .report-finding,
+  .report-finding .finding-pill,
   .landing-glass-step {
     animation: none;
+  }
+}
+
+/* Bordure visible des champs de saisie, en clair comme en sombre. */
+input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"]),
+textarea,
+select {
+  border: 1px solid var(--field-border);
+  /* Fond légèrement teinté : le champ se distingue de sa carte sans double contour. */
+  background-color: color-mix(in oklab, var(--color-ink) 4%, transparent);
+  transition:
+    border-color var(--motion-slow) ease-out,
+    background-color var(--motion-slow) ease-out;
+}
+
+input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"]):hover,
+textarea:hover,
+select:hover {
+  border-color: color-mix(in oklab, var(--color-ink) 16%, transparent);
+}
+
+input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="file"],
+    [type="range"],
+    [type="hidden"]
+  ):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  border-color: var(--color-accent);
+  background-color: color-mix(in oklab, var(--color-ink) 6%, transparent);
+}
+
+/* Le champ de l'accueil a déjà son propre contour animé. */
+.landing-search-sheen input,
+.landing-search-sheen input:hover,
+.landing-search-sheen input:focus-visible {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+/* ---------- Finitions d'interaction ---------- */
+.btn-spinner {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: analyze-spin 0.7s linear infinite;
+}
+
+/* Fondu des couleurs au changement de thème (classe posée 400 ms par le bouton de thème). */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition:
+    background-color 0.35s ease,
+    color 0.35s ease,
+    border-color 0.35s ease,
+    box-shadow 0.35s ease !important;
+}
+
+/* Champ invalide : contour d'alerte discret, seulement après une saisie ou un envoi. */
+input:user-invalid,
+textarea:user-invalid {
+  border-color: color-mix(in oklab, var(--color-critical) 70%, transparent);
+}
+
+/* Navigation entre pages : fondu rapide (View Transitions). */
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes page-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+::view-transition-old(root) {
+  animation: page-fade-out 0.14s ease both;
+}
+
+::view-transition-new(root) {
+  animation: page-fade-in 0.22s ease 0.04s both;
+}
+
+/* Ouverture et fermeture douces des sections repliables. */
+@supports (interpolate-size: allow-keywords) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+
+  details::details-content {
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      block-size 0.3s var(--ease-out),
+      opacity 0.25s ease,
+      content-visibility 0.3s allow-discrete;
+  }
+
+  details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-spinner {
+    animation-duration: 1.8s;
+  }
+
+  .theme-switching,
+  .theme-switching *,
+  .theme-switching *::before,
+  .theme-switching *::after {
+    transition: none !important;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+
+  details::details-content {
+    transition: none;
   }
 }

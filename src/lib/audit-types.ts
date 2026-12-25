@@ -87,6 +87,8 @@ export type SiteAudit = {
 
 export type AuditRecord = {
   id: string;
+  /** Identifiant de l'audit côté serveur ; permet le partage et l'enregistrement dans le compte. */
+  serverId?: string;
   createdAt: number;
   url?: string;
   imageCount: number;

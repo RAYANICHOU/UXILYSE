@@ -1,7 +1,8 @@
-import { Check, ChevronDown, Copy, Download, MapPin } from "lucide-react";
+import { Check, ChevronDown, Copy, Download, MapPin, Share2 } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { EmailReportCard } from "@/components/lumen/email-report";
 import { ScoreRing } from "@/components/lumen/score-ring";
 import { LumenMark } from "@/components/lumen/mark";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,11 @@ import {
   type FindingSeverity,
 } from "@/lib/audit-types";
 import { groupFindingsByTheme, prioritizeFindings } from "@/lib/audit-report-quality";
+import { useAccountStore } from "@/lib/account-store";
 import { useAuditStore } from "@/lib/audit-store";
+import { createShareLink, revokeShareLink } from "@/lib/share";
+import { haptic } from "@/lib/haptic";
+import { track } from "@/lib/track";
 import { cn } from "@/lib/utils";
 
 const SEVERITY_CLASS: Record<FindingSeverity, string> = {
@@ -203,7 +208,7 @@ const FindingCard = memo(function FindingCard({
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={cn(
-                "rounded-full px-2.5 py-1 text-xs font-medium",
+                "finding-pill rounded-full px-2.5 py-1 text-xs font-medium",
                 SEVERITY_CLASS[finding.severity],
               )}
             >
@@ -299,8 +304,11 @@ const FindingCard = memo(function FindingCard({
   );
 });
 
-export function Report() {
+export function Report({ readOnly = false }: { readOnly?: boolean }) {
   const current = useAuditStore((s) => s.current);
+  const account = useAccountStore((s) => s.user);
+  const accountLoaded = useAccountStore((s) => s.loaded);
+  const [sharing, setSharing] = useState(false);
   const screenshotUrl = useAuditStore((s) => s.screenshotUrl);
   const [copied, setCopied] = useState(false);
   const [scoresOpen, setScoresOpen] = useState(false);
@@ -308,6 +316,24 @@ export function Report() {
   useEffect(() => {
     setScoresOpen(false);
   }, [current?.id]);
+
+  // Mesure : rapport consulté, puis lu jusqu'en bas (une seule fois par rapport affiché).
+  const currentId = current?.id;
+  const currentScore = current?.report.score;
+  useEffect(() => {
+    if (!currentId) return;
+    track(readOnly ? "shared_report_viewed" : "report_viewed", { score: currentScore ?? 0 });
+    const end = document.getElementById("report-end");
+    if (!end || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        track("report_read_end", { shared: readOnly });
+        observer.disconnect();
+      }
+    });
+    observer.observe(end);
+    return () => observer.disconnect();
+  }, [currentId, currentScore, readOnly]);
 
   if (!current) return null;
   const { report, url, createdAt, site } = current;
@@ -325,6 +351,14 @@ export function Report() {
   const { date, host } = formatReport(url, createdAt);
   const desktopPreview = screenshotUrl;
   const copiedReport = { ...report, findings: ordered };
+  const canShare = !readOnly && Boolean(current.serverId);
+  const criticalCount = ordered.filter((finding) => finding.severity === "critical").length;
+  const contactSearch = {
+    url: host,
+    score: report.score,
+    critical: criticalCount,
+    from: readOnly ? "rapport-partage" : "rapport",
+  };
   async function copy() {
     const { text, html } = toClipboardContent(url, copiedReport);
     try {
@@ -339,6 +373,7 @@ export function Report() {
         await navigator.clipboard.writeText(text);
       }
       setCopied(true);
+      haptic();
       toast.success("Rapport copié");
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -346,7 +381,45 @@ export function Report() {
     }
   }
 
+  async function share() {
+    const auditId = current?.serverId;
+    if (!auditId || sharing) return;
+    setSharing(true);
+    try {
+      const { token } = await createShareLink({ data: { auditId } });
+      const link = `${window.location.origin}/r/${token}`;
+      let shared = false;
+      if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+        try {
+          await navigator.share({ title: report.productName, url: link });
+          shared = true;
+        } catch {
+          // Partage annulé : on retombe sur la copie du lien.
+        }
+      }
+      if (!shared) await navigator.clipboard.writeText(link);
+      track("share_created");
+      haptic();
+      toast.success(shared ? "Lien créé" : "Lien copié", {
+        description: "Toute personne qui a ce lien peut lire ce rapport.",
+        action: {
+          label: "Désactiver",
+          onClick: () => {
+            void revokeShareLink({ data: { auditId } })
+              .then(() => toast.success("Le lien ne fonctionne plus"))
+              .catch(() => toast.error("Impossible de désactiver le lien"));
+          },
+        },
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible de créer le lien");
+    } finally {
+      setSharing(false);
+    }
+  }
+
   async function exportPdf() {
+    track("report_exported", { kind: "pdf" });
     await document.fonts.ready;
     window.requestAnimationFrame(() => window.print());
   }
@@ -591,6 +664,18 @@ export function Report() {
             {copied ? <Check className="pop-in size-3.5" /> : <Copy className="size-3.5" />}
             {copied ? "Copié" : "Copier"}
           </Button>
+          {canShare ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void share()}
+              disabled={sharing}
+              className="flex-1 gap-1.5 sm:flex-none"
+            >
+              <Share2 className="size-3.5" />
+              Partager
+            </Button>
+          ) : null}
           <Button
             size="sm"
             onClick={() => void exportPdf()}
@@ -601,6 +686,16 @@ export function Report() {
           </Button>
         </div>
       </header>
+
+      {!readOnly && accountLoaded && !account && current.serverId ? (
+        <p className="no-print lumen-enter-2 mt-5 rounded-xl bg-wash px-4 py-3 text-sm text-muted">
+          Retrouvez cet audit et suivez l’évolution du score :{" "}
+          <Link to="/compte" className="font-medium text-ink underline underline-offset-4">
+            créer un compte gratuit
+          </Link>
+          .
+        </p>
+      ) : null}
 
       <section className="report-score lumen-enter-2 mt-7 grid gap-5 rounded-2xl border border-line/70 bg-surface p-5 shadow-border sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center sm:gap-8 sm:p-7">
         <div className="flex flex-col items-center">
@@ -617,6 +712,24 @@ export function Report() {
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
             {report.summary}
           </p>
+          {ordered.length > 0 ? (
+            <div className="no-print mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Button asChild size="sm">
+                <Link
+                  to="/designers"
+                  search={contactSearch}
+                  onClick={() => track("cta_clicked", { where: "rapport-haut" })}
+                >
+                  Faire corriger ces points
+                </Link>
+              </Button>
+              <span className="text-caption text-muted">
+                {criticalCount > 0
+                  ? `${criticalCount} ${criticalCount > 1 ? "problèmes critiques" : "problème critique"} à traiter`
+                  : `${ordered.length} ${ordered.length > 1 ? "constats" : "constat"} à traiter`}
+              </span>
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -789,21 +902,49 @@ export function Report() {
         </details>
       ) : null}
 
+      {canShare && current.serverId ? (
+        <EmailReportCard auditId={current.serverId} defaultEmail={account?.email ?? ""} />
+      ) : null}
+
       {/* Contact CTA */}
-      <section className="no-print mt-12 rounded-lg bg-surface px-5 py-6 text-center shadow-border">
+      <section className="no-print mt-10 rounded-lg bg-surface px-5 py-6 text-center shadow-border">
         <h2 className="text-title font-medium tracking-tight text-ink">
-          Besoin d'aller plus loin ?
+          {ordered.length > 0
+            ? `Corrigez ${ordered.length > 1 ? `ces ${ordered.length} points` : "ce point"} avec un designer`
+            : "Besoin d'aller plus loin ?"}
         </h2>
         <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">
-          Un accompagnement adapté peut transformer ces constats en améliorations concrètes.
+          {report.score < 80
+            ? `Votre score est de ${report.score}/100 : il y a une vraie marge de progression. Un designer peut transformer ces constats en améliorations concrètes.`
+            : "Un accompagnement adapté peut transformer ces constats en améliorations concrètes."}
         </p>
         <Button asChild size="lg" className="mt-4">
-          <Link to="/designers">Nous contacter</Link>
+          <Link
+            to="/designers"
+            search={contactSearch}
+            onClick={() => track("cta_clicked", { where: "rapport-bas" })}
+          >
+            Être accompagné
+          </Link>
         </Button>
       </section>
 
+      <div id="report-end" aria-hidden="true" className="h-px" />
+
       <div className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:hidden">
         <div className="mx-auto flex max-w-md gap-2">
+          {canShare ? (
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={() => void share()}
+              disabled={sharing}
+              aria-label="Partager le rapport"
+              className="px-4"
+            >
+              <Share2 className="size-4" />
+            </Button>
+          ) : null}
           <Button variant="outline" size="lg" onClick={copy} className="flex-1">
             {copied ? <Check className="pop-in size-4" /> : <Copy className="size-4" />}
             {copied ? "Copié" : "Copier"}

@@ -5,6 +5,7 @@ import { AUDIT_RETENTION_DAYS, deleteAuditsByIds } from "@/lib/admin-audit-maint
 import { getContactFormEnabled, setContactFormEnabled } from "@/lib/admin-workspace-settings";
 import { dbSource, getSql } from "@/lib/db";
 import type { AuditReport, SiteAudit } from "@/lib/audit-types";
+import { FUNNEL_STEPS } from "@/lib/analytics-events";
 
 const ADMIN_COOKIE = "__Host-uxilyse-admin";
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -35,6 +36,16 @@ const SetMessageReadSchema = z.object({
   id: z.string().min(1).max(120),
   source: z.enum(["contact", "designer"]),
   read: z.boolean(),
+});
+const ReplySchema = z.object({
+  id: z.string().min(1).max(120),
+  source: z.enum(["contact", "designer"]),
+  subject: z.string().trim().min(1, "Indiquez un objet.").max(200),
+  body: z.string().trim().min(1, "Écrivez votre réponse.").max(5_000),
+});
+const RepliesSchema = z.object({
+  id: z.string().min(1).max(120),
+  source: z.enum(["contact", "designer"]),
 });
 const DashboardSchema = z.object({
   section: z.enum(["audits", "messages"]).default("audits"),
@@ -80,6 +91,38 @@ export type AdminMessageItem = {
   createdAt: string;
 };
 
+export type AdminReplyItem = {
+  id: string;
+  subject: string;
+  body: string;
+  toEmail: string;
+  status: "sent" | "failed" | "saved";
+  error: string | null;
+  createdAt: string;
+};
+
+export type AdminFunnelData = {
+  days: number;
+  steps: { name: string; label: string; sessions: number; events: number }[];
+  extras: {
+    audit_failed: number;
+    audit_cancelled: number;
+    share_created: number;
+    report_emailed: number;
+  };
+  ctaSources: { source: string; clicks: number }[];
+  leads: {
+    id: string;
+    email: string;
+    url: string | null;
+    score: number | null;
+    followUp: boolean;
+    status: "sent" | "saved" | "failed";
+    createdAt: string;
+  }[];
+  leadsTotal: number;
+};
+
 export type AdminSalesStatus = "new" | "contacted" | "qualified" | "won" | "lost";
 
 export type AdminDashboardData = {
@@ -102,6 +145,7 @@ export type AdminSettingsData = {
   username: string;
   contactFormEnabled: boolean;
   openRouterConfigured: boolean;
+  emailConfigured: boolean;
   databaseSource: "neon" | "pglite";
   auditRetentionDays: number;
   sessionDurationHours: number;
@@ -293,6 +337,7 @@ export const getAdminSettings = createServerFn({ method: "GET" }).handler(async 
     username: record?.username ?? bootstrapUsername(),
     contactFormEnabled: await getContactFormEnabled(sql.query),
     openRouterConfigured: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
+    emailConfigured: (await import("./mailer.server")).isMailConfigured(),
     databaseSource: dbSource,
     auditRetentionDays: AUDIT_RETENTION_DAYS,
     sessionDurationHours: SESSION_SECONDS / 60 / 60,
@@ -414,6 +459,178 @@ export const setAdminMessageRead = createServerFn({ method: "POST" })
     `;
     return { id: data.id, read: data.read, unreadMessages: counts?.unread ?? 0 };
   });
+
+async function loadReplies(source: "contact" | "designer", id: string) {
+  const sql = await getSql();
+  const rows = await sql<{
+    id: string;
+    subject: string;
+    body: string;
+    to_email: string;
+    status: AdminReplyItem["status"];
+    error: string | null;
+    created_at: string;
+  }>`
+    select id, subject, body, to_email, status, error, created_at::text
+    from message_replies
+    where source = ${source} and message_id = ${id}
+    order by created_at asc
+  `;
+  return rows.map((row): AdminReplyItem => ({
+    id: row.id,
+    subject: row.subject,
+    body: row.body,
+    toEmail: row.to_email,
+    status: row.status,
+    error: row.error,
+    createdAt: row.created_at,
+  }));
+}
+
+export const getAdminMessageReplies = createServerFn({ method: "GET" })
+  .validator((input: unknown) => RepliesSchema.parse(input))
+  .handler(async ({ data }) => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    return loadReplies(data.source, data.id);
+  });
+
+export const replyToAdminMessage = createServerFn({ method: "POST" })
+  .validator((input: unknown) => ReplySchema.parse(input))
+  .handler(async ({ data }) => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const sql = await getSql();
+
+    const [target] =
+      data.source === "contact"
+        ? await sql<{
+            email: string | null;
+          }>`select email from contact_requests where id = ${data.id}`
+        : await sql<{
+            email: string | null;
+          }>`select email from designer_contact_requests where id = ${data.id}`;
+    if (!target) throw new Error("Ce message n’existe plus.");
+    const toEmail = target.email?.trim();
+    if (!toEmail) throw new Error("Ce message n'a pas d'adresse e-mail : impossible de répondre.");
+
+    const { sendMail } = await import("./mailer.server");
+    const result = await sendMail({
+      to: toEmail,
+      subject: data.subject,
+      text: data.body,
+      replyTo: process.env.MAIL_REPLY_TO?.trim() || undefined,
+    });
+
+    await sql`
+      insert into message_replies (id, source, message_id, to_email, subject, body, status, error)
+      values (
+        ${crypto.randomUUID()}, ${data.source}, ${data.id}, ${toEmail},
+        ${data.subject}, ${data.body}, ${result.status}, ${result.error ?? null}
+      )
+    `;
+
+    // Une réponse envoyée ou enregistrée marque le message comme lu et le prospect comme contacté.
+    if (result.status !== "failed") {
+      if (data.source === "contact") {
+        await sql`
+          update contact_requests
+          set read_at = coalesce(read_at, now()),
+              sales_status = case when sales_status = 'new' then 'contacted' else sales_status end
+          where id = ${data.id}
+        `;
+      } else {
+        await sql`
+          update designer_contact_requests
+          set read_at = coalesce(read_at, now()),
+              sales_status = case when sales_status = 'new' then 'contacted' else sales_status end
+          where id = ${data.id}
+        `;
+      }
+    }
+    const [counts] = await sql<{ unread: number }>`
+      select (
+        (select count(*) from contact_requests where read_at is null) +
+        (select count(*) from designer_contact_requests where read_at is null)
+      )::int as unread
+    `;
+    return {
+      status: result.status,
+      error: result.error ?? null,
+      replies: await loadReplies(data.source, data.id),
+      unreadMessages: counts?.unread ?? 0,
+    };
+  });
+
+export const getAdminFunnel = createServerFn({ method: "GET" }).handler(
+  async (): Promise<AdminFunnelData> => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const sql = await getSql();
+    const days = 30;
+    const rows = await sql<{ name: string; events: number; sessions: number }>`
+      select name, count(*)::int as events, count(distinct session_id)::int as sessions
+      from funnel_events
+      where created_at > now() - interval '30 days'
+      group by name
+    `;
+    const byName = new Map(rows.map((row) => [row.name, row]));
+    const count = (name: string) => byName.get(name)?.events ?? 0;
+    const cta = await sql<{ source: string | null; clicks: number }>`
+      select props->>'where' as source, count(*)::int as clicks
+      from funnel_events
+      where name = 'cta_clicked' and created_at > now() - interval '30 days'
+      group by 1 order by clicks desc
+    `;
+    const leads = await sql<{
+      id: string;
+      email: string;
+      url: string | null;
+      score: number | null;
+      follow_up: boolean;
+      status: "sent" | "saved" | "failed";
+      created_at: string;
+    }>`
+      select id, email, url, score, follow_up, status, created_at::text
+      from report_leads order by created_at desc limit 50
+    `;
+    const [leadCount] = await sql<{
+      total: number;
+    }>`select count(*)::int as total from report_leads`;
+    return {
+      days,
+      steps: FUNNEL_STEPS.map((step) => ({
+        name: step.name,
+        label: step.label,
+        sessions: byName.get(step.name)?.sessions ?? 0,
+        events: count(step.name),
+      })),
+      extras: {
+        audit_failed: count("audit_failed"),
+        audit_cancelled: count("audit_cancelled"),
+        share_created: count("share_created"),
+        report_emailed: count("report_emailed"),
+      },
+      ctaSources: cta.map((row) => ({ source: row.source ?? "autre", clicks: row.clicks })),
+      leads: leads.map((row) => ({
+        id: row.id,
+        email: row.email,
+        url: row.url,
+        score: row.score,
+        followUp: row.follow_up,
+        status: row.status,
+        createdAt: row.created_at,
+      })),
+      leadsTotal: leadCount?.total ?? 0,
+    };
+  },
+);
 
 export const getAdminDashboard = createServerFn({ method: "GET" })
   .validator((input: unknown) => DashboardSchema.parse(input))

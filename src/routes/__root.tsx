@@ -24,6 +24,7 @@ function AppShell() {
           offset={{ top: "max(1rem, env(safe-area-inset-top))" }}
           mobileOffset={{ top: "max(0.75rem, env(safe-area-inset-top))", left: 16, right: 16 }}
           toastOptions={{
+            duration: 4500,
             className:
               "!bg-ink !text-bg !border-0 !rounded-full !px-4 !py-3 !shadow-[var(--shadow-soft)] !text-sm",
           }}

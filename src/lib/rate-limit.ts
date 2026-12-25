@@ -11,6 +11,10 @@ export const RATE_LIMITS = {
   auditDaily: { scope: "audit-1d", limit: 30, windowSeconds: 24 * 60 * 60 },
   adminLogin: { scope: "admin-login", limit: 8, windowSeconds: 15 * 60 },
   contact: { scope: "contact", limit: 5, windowSeconds: 60 * 60 },
+  accountAuth: { scope: "account-auth", limit: 10, windowSeconds: 15 * 60 },
+  track: { scope: "track", limit: 150, windowSeconds: 10 * 60 },
+  emailReport: { scope: "email-report", limit: 5, windowSeconds: 60 * 60 },
+  share: { scope: "share", limit: 30, windowSeconds: 60 * 60 },
 } as const;
 
 export type RateLimitRule = (typeof RATE_LIMITS)[keyof typeof RATE_LIMITS];

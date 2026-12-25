@@ -2,6 +2,7 @@ import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAuditStore } from "@/lib/audit-store";
+import { track } from "@/lib/track";
 
 type Step = { label: string; from: number };
 
@@ -87,9 +88,10 @@ export function Analyzing() {
               </div>
             </div>
           )}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div className="analyze-beam absolute inset-x-0 top-0" />
-          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          ></div>
         </div>
       </div>
 
@@ -164,6 +166,10 @@ export function Analyzing() {
           ? "Un peu plus long que d’habitude : le site est volumineux ou le modèle IA très sollicité. Votre analyse continue."
           : "Comptez en général 20 à 40 secondes."}
       </p>
+      <p className="mt-3 max-w-xs text-caption leading-relaxed text-subtle">
+        Vous allez obtenir : un score sur 100, des constats priorisés avec preuves et un plan
+        d’action. Gardez cet onglet ouvert.
+      </p>
 
       {/* Annuler : bien visible, large sur mobile */}
       <div className="mt-auto w-full max-w-xs pt-8 sm:mt-8 sm:pt-0">
@@ -171,7 +177,10 @@ export function Analyzing() {
           type="button"
           variant="outline"
           size="lg"
-          onClick={reset}
+          onClick={() => {
+            track("audit_cancelled", { seconds: Math.round(seconds) });
+            reset();
+          }}
           className="w-full border border-line"
         >
           <X className="size-4" />

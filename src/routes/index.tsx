@@ -10,6 +10,7 @@ import { Header } from "@/components/lumen/header";
 import { Landing } from "@/components/lumen/landing";
 import { Report } from "@/components/lumen/report";
 import { useAuditStore } from "@/lib/audit-store";
+import { track } from "@/lib/track";
 
 export const Route = createFileRoute("/")({ component: Home });
 
@@ -20,6 +21,15 @@ function Home() {
   useEffect(() => {
     hydrate();
   }, [hydrate]);
+
+  useEffect(() => {
+    track("visit");
+  }, []);
+
+  // Changement d'écran (analyse, rapport, accueil) : on repart toujours du haut de la page.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [phase]);
 
   return (
     <div

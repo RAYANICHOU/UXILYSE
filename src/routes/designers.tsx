@@ -6,18 +6,52 @@ import { Header } from "@/components/lumen/header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createContactRequest, getContactFormStatus } from "@/lib/contact";
+import { track } from "@/lib/track";
+
+type ContactSearch = { url?: string; score?: number; critical?: number; from?: string };
 
 export const Route = createFileRoute("/designers")({
+  validateSearch: (search: Record<string, unknown>): ContactSearch => ({
+    url: typeof search.url === "string" ? search.url.slice(0, 200) : undefined,
+    score:
+      typeof search.score === "number" && search.score >= 0 && search.score <= 100
+        ? Math.round(search.score)
+        : undefined,
+    critical:
+      typeof search.critical === "number" && search.critical >= 0 && search.critical <= 50
+        ? Math.round(search.critical)
+        : undefined,
+    from: typeof search.from === "string" ? search.from.slice(0, 30) : undefined,
+  }),
   component: ContactPage,
 });
 
+/** Message de départ quand le visiteur arrive depuis un rapport : il n'a plus qu'à l'envoyer. */
+function prefilledMessage({ url, score, critical }: ContactSearch) {
+  if (!url) return "";
+  const critique =
+    critical && critical > 0
+      ? `, dont ${critical} ${critical > 1 ? "problèmes critiques" : "problème critique"}`
+      : "";
+  const resultat = score !== undefined ? ` (score ${score}/100${critique})` : "";
+  return `Bonjour, j’ai fait auditer ${url} avec Uxilyse${resultat}. J’aimerais être accompagné pour corriger les points prioritaires.`;
+}
+
 function ContactPage() {
+  const search = Route.useSearch();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [contactFormEnabled, setContactFormEnabled] = useState<boolean | null>(null);
   const [contactStatusUnavailable, setContactStatusUnavailable] = useState(false);
+
+  useEffect(() => {
+    const initial = prefilledMessage(search);
+    if (initial) setMessage((current) => current || initial);
+    // Seule l'arrivée sur la page préremplit : les modifications du visiteur priment ensuite.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -46,6 +80,7 @@ function ContactPage() {
       setName("");
       setEmail("");
       setMessage("");
+      track("contact_sent", { from: search.from ?? "direct" });
       toast.success("Votre message a bien été envoyé.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Impossible d'envoyer votre message.");
@@ -123,7 +158,7 @@ function ContactPage() {
                     className="w-full resize-y rounded-xl bg-bg px-4 py-3 text-base text-ink shadow-border sm:text-sm outline-none placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
                   />
                 </label>
-                <Button type="submit" size="lg" className="mt-1 w-full sm:w-fit" disabled={sending}>
+                <Button type="submit" size="lg" className="mt-1 w-full sm:w-fit" loading={sending}>
                   {sending ? "Envoi…" : "Envoyer le message"}
                   <ArrowRight className="size-4 transition-transform duration-200 [@media(hover:hover)]:group-hover/btn:translate-x-0.5" />
                 </Button>

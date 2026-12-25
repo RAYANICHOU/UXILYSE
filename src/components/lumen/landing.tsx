@@ -3,16 +3,19 @@
  * Si un clic ou une saisie ne fonctionne plus, commencer ici avant de modifier
  * le moteur d'audit ou les composants UI génériques.
  */
-import { ArrowRight, ClipboardPaste, Trash2 } from "lucide-react";
+import { ArrowRight, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { AuthGate } from "@/components/lumen/auth-gate";
 import { Dropzone } from "@/components/lumen/dropzone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { compressImage, isImageFile } from "@/lib/compress-image";
+import { useAccountStore } from "@/lib/account-store";
 import { makeRecord, useAuditStore } from "@/lib/audit-store";
 import { runAudit } from "@/lib/run-audit";
+import { track } from "@/lib/track";
 
 const SAMPLES = [
   { label: "Apple", url: "https://www.apple.com" },
@@ -20,8 +23,31 @@ const SAMPLES = [
   { label: "Stripe", url: "https://stripe.com" },
 ];
 
+const FREE_USED_KEY = "uxilyse.free-used";
+const PENDING_AUDIT_KEY = "uxilyse.pending-audit";
+
+function readFlag(storage: Storage | undefined, key: string) {
+  try {
+    return storage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeFlag(storage: Storage | undefined, key: string, value: string | null) {
+  try {
+    if (value === null) storage?.removeItem(key);
+    else storage?.setItem(key, value);
+  } catch {
+    // Stockage indisponible : le serveur applique de toute façon la règle.
+  }
+}
+
 export function Landing() {
   const [ready, setReady] = useState(false);
+  const [gateOpen, setGateOpen] = useState(false);
+  const gatePending = useRef<string | undefined>(undefined);
+  const accountUser = useAccountStore((s) => s.user);
   const url = useAuditStore((s) => s.url);
   const setUrl = useAuditStore((s) => s.setUrl);
   const images = useAuditStore((s) => s.images);
@@ -49,26 +75,25 @@ export function Landing() {
     return () => window.removeEventListener("paste", onPaste);
   }, [addImages]);
 
-  const [canPaste, setCanPaste] = useState(false);
-  useEffect(() => {
-    setCanPaste(typeof navigator !== "undefined" && !!navigator.clipboard?.readText);
-  }, []);
-
-  async function pasteFromClipboard() {
-    try {
-      const text = (await navigator.clipboard.readText()).trim();
-      if (!text) {
-        toast.error("Le presse-papiers est vide.");
-        return;
-      }
-      setUrl(text);
-      urlInputRef.current?.focus();
-    } catch {
-      toast.error("Collage refusé. Collez le lien directement dans le champ.");
-    }
+  function openGate(pendingUrl: string) {
+    gatePending.current = pendingUrl;
+    track("auth_gate_shown");
+    setGateOpen(true);
   }
 
-  async function submit(nextUrl?: string) {
+  // Retour de Google ou Facebook : on relance l'audit qui était en attente.
+  useEffect(() => {
+    if (!accountUser) return;
+    const pending = readFlag(window.sessionStorage, PENDING_AUDIT_KEY);
+    if (!pending) return;
+    writeFlag(window.sessionStorage, PENDING_AUDIT_KEY, null);
+    setUrl(pending);
+    void submit(pending);
+    // Une seule reprise par connexion.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountUser]);
+
+  async function submit(nextUrl?: string, retry = false) {
     const selectedImages = useAuditStore.getState().images;
     const enteredUrl = nextUrl ?? urlInputRef.current?.value ?? url;
     const trimmed = selectedImages.length > 0 ? "" : enteredUrl.trim();
@@ -76,8 +101,18 @@ export function Landing() {
       toast.error("Ajoutez un lien ou une capture pour commencer.");
       return;
     }
+    // Deuxième audit sans compte : on propose de se connecter avant de lancer l'analyse.
+    await useAccountStore.getState().refresh();
+    if (!useAccountStore.getState().user && readFlag(window.localStorage, FREE_USED_KEY) === "1") {
+      openGate(trimmed);
+      return;
+    }
+
     const requestId = startAudit();
     setEngineMode("ai");
+    track(retry ? "audit_retried" : "audit_started", {
+      mode: selectedImages.length > 0 ? "captures" : "url",
+    });
     const started = performance.now();
     try {
       const result = await runAudit({
@@ -92,15 +127,27 @@ export function Landing() {
         },
       });
       if (!isCurrentRequest(requestId)) return;
-      if (!result.ok) {
+      if (!result.ok && result.errorKind === "auth_required") {
         failAudit();
-        toast.error(result.error);
+        writeFlag(window.localStorage, FREE_USED_KEY, "1");
+        openGate(trimmed);
         return;
       }
+      if (!result.ok) {
+        failAudit();
+        track("audit_failed", { kind: result.errorKind });
+        toast.error(result.error, {
+          action: { label: "Réessayer", onClick: () => void submit(trimmed || undefined, true) },
+        });
+        return;
+      }
+      track("audit_succeeded", { score: result.report.score });
+      if (!useAccountStore.getState().user) writeFlag(window.localStorage, FREE_USED_KEY, "1");
       const record = makeRecord(result.report, {
         url: trimmed || undefined,
         imageCount: selectedImages.length,
         site: result.site,
+        serverId: result.auditId,
       });
       const shot = result.screenshot
         ? `data:${result.screenshot.mime};base64,${result.screenshot.base64}`
@@ -109,7 +156,10 @@ export function Landing() {
     } catch {
       if (!isCurrentRequest(requestId)) return;
       failAudit();
-      toast.error("L’analyse n’a pas pu aboutir. Réessayez dans quelques instants.");
+      track("audit_failed", { kind: "network" });
+      toast.error("L’analyse n’a pas pu aboutir. Réessayez dans quelques instants.", {
+        action: { label: "Réessayer", onClick: () => void submit(trimmed || undefined, true) },
+      });
     } finally {
       console.info("[lumen] audit request round-trip timing", {
         durationMs: Math.round(performance.now() - started),
@@ -122,6 +172,13 @@ export function Landing() {
     }
   }
 
+  function onGateSuccess() {
+    setGateOpen(false);
+    const pending = gatePending.current;
+    gatePending.current = undefined;
+    void submit(pending || undefined);
+  }
+
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     void submit();
@@ -129,6 +186,15 @@ export function Landing() {
 
   return (
     <div className="w-full pt-5 sm:pt-12">
+      <AuthGate
+        open={gateOpen}
+        onClose={() => setGateOpen(false)}
+        onSuccess={onGateSuccess}
+        beforeRedirect={() => {
+          const pending = gatePending.current;
+          if (pending) writeFlag(window.sessionStorage, PENDING_AUDIT_KEY, pending);
+        }}
+      />
       <main className="mx-auto flex w-full max-w-3xl flex-col items-center px-4 pb-12 sm:px-5 sm:pb-16">
         <h1 className="lumen-enter-2 mt-4 w-full max-w-xl text-center text-display font-medium leading-tight tracking-tight text-ink">
           Améliorez votre site
@@ -147,20 +213,10 @@ export function Landing() {
           >
             {images.length === 0 ? (
               <div className="landing-search-sheen relative min-w-0 sm:flex-1">
-                {!url && canPaste ? (
-                  <button
-                    type="button"
-                    onClick={() => void pasteFromClipboard()}
-                    aria-label="Coller le lien copié"
-                    className="absolute right-1.5 top-1/2 z-20 grid size-10 -translate-y-1/2 place-items-center rounded-full text-muted transition-colors hover:bg-wash hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-95"
-                  >
-                    <ClipboardPaste className="size-[18px]" strokeWidth={1.8} />
-                  </button>
-                ) : null}
                 <Input
                   ref={urlInputRef}
                   disabled={!ready}
-                  className="relative z-10 min-w-0 bg-transparent pr-12 shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:flex-1"
+                  className="relative z-10 min-w-0 bg-transparent shadow-none focus-visible:shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:flex-1"
                   value={url}
                   onChange={(event) => setUrl(event.target.value)}
                   placeholder="https://votre-produit.com"
@@ -229,7 +285,7 @@ export function Landing() {
             </h2>
             <ul className="landing-glass mt-3 overflow-hidden rounded-lg">
               {recents.slice(0, 5).map((item, index) => (
-                <li key={item.id}>
+                <li key={item.id} className="rise-in" style={{ animationDelay: `${index * 50}ms` }}>
                   {index > 0 ? <div className="mx-5 h-px bg-line" /> : null}
                   <div className="flex min-h-11 items-center gap-3 px-5 py-3 transition-colors duration-150 hover:bg-bg/80">
                     <button

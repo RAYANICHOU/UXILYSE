@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Activity,
   ArrowLeft,
+  BarChart3,
   Bot,
   CheckCircle2,
   ChevronDown,
@@ -32,18 +33,23 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { SCORE_KEYS, SCORE_LABELS, SEVERITY_LABELS, type FindingSeverity } from "@/lib/audit-types";
 import {
   getAdminDashboard,
+  getAdminFunnel,
   getAdminSettings,
   getAdminStatus,
   deleteAdminAudits,
+  getAdminMessageReplies,
   loginAdmin,
   logoutAdmin,
+  replyToAdminMessage,
   setAdminMessageRead,
   updateAdminCredentials,
   updateAdminLead,
   updateAdminWorkspaceSettings,
   type AdminAuditItem,
   type AdminDashboardData,
+  type AdminFunnelData,
   type AdminMessageItem,
+  type AdminReplyItem,
   type AdminSalesStatus,
   type AdminSettingsData,
 } from "@/lib/admin";
@@ -53,7 +59,12 @@ export const Route = createFileRoute("/admin")({ component: AdminPage });
 
 type AdminStatus = { configured: boolean; authenticated: boolean };
 type AdminItem = AdminAuditItem | AdminMessageItem;
-type AdminSection = "audits" | "messages" | "settings";
+type AdminSection = "audits" | "messages" | "stats" | "settings";
+
+/** Sections qui ne sont pas une liste paginée (pas de filtres ni d'actualisation). */
+function isPanelSection(section: AdminSection) {
+  return section === "settings" || section === "stats";
+}
 type AuditStatusFilter = "all" | AdminAuditItem["status"];
 type MessageSourceFilter = "all" | AdminMessageItem["source"];
 type DashboardFilters = {
@@ -124,6 +135,7 @@ function isSalesStatusFilter(value: string): value is "all" | AdminSalesStatus {
 function AdminPage() {
   const [status, setStatus] = useState<AdminStatus | null>(null);
   const [adminSettings, setAdminSettings] = useState<AdminSettingsData | null>(null);
+  const [funnel, setFunnel] = useState<AdminFunnelData | null>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [section, setSection] = useState<AdminSection>("messages");
@@ -165,7 +177,9 @@ function AdminPage() {
   }, [selected]);
 
   async function loadDashboard(
-    nextSection: "audits" | "messages" = section === "settings" ? "audits" : section,
+    nextSection: "audits" | "messages" = isPanelSection(section)
+      ? "audits"
+      : (section as "audits" | "messages"),
     nextOffset = offset,
     nextFilters = filters,
   ) {
@@ -204,12 +218,31 @@ function AdminPage() {
       salesStatus: nextSalesStatus,
     };
     setFilters(nextFilters);
-    void loadDashboard(section === "settings" ? "audits" : section, 0, nextFilters);
+    void loadDashboard(
+      isPanelSection(section) ? "audits" : (section as "audits" | "messages"),
+      0,
+      nextFilters,
+    );
   }
 
   function exitSelection() {
     setSelectionMode(false);
     setSelectedAuditIds([]);
+  }
+
+  async function loadFunnel() {
+    setLoading(true);
+    try {
+      setFunnel(await getAdminFunnel());
+    } catch (funnelError) {
+      setError(
+        funnelError instanceof Error
+          ? funnelError.message
+          : "Impossible de charger les statistiques.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
   function openSection(nextSection: AdminSection) {
@@ -219,6 +252,11 @@ function AdminPage() {
     if (nextSection === "settings") {
       setNewUsername(username);
       setSection(nextSection);
+      return;
+    }
+    if (nextSection === "stats") {
+      setSection(nextSection);
+      void loadFunnel();
       return;
     }
     void loadDashboard(nextSection, 0, filters);
@@ -524,7 +562,7 @@ function AdminPage() {
           Retour au site
         </Link>
         <div className="flex items-center gap-1 sm:gap-3">
-          {status?.authenticated && section !== "settings" ? (
+          {status?.authenticated && !isPanelSection(section) ? (
             <Button
               type="button"
               variant="ghost"
@@ -753,6 +791,19 @@ function AdminPage() {
                 <Button
                   type="button"
                   role="tab"
+                  id="admin-tab-stats"
+                  aria-controls="admin-panel"
+                  aria-selected={section === "stats"}
+                  variant={section === "stats" ? "default" : "outline"}
+                  onClick={() => openSection("stats")}
+                  disabled={loading}
+                >
+                  <BarChart3 className="size-4" />
+                  Statistiques
+                </Button>
+                <Button
+                  type="button"
+                  role="tab"
                   id="admin-tab-settings"
                   aria-controls="admin-panel"
                   aria-selected={section === "settings"}
@@ -764,7 +815,7 @@ function AdminPage() {
                   Réglages
                 </Button>
               </div>
-              {section !== "settings" ? (
+              {!isPanelSection(section) ? (
                 <Button
                   type="button"
                   variant="ghost"
@@ -976,6 +1027,16 @@ function AdminPage() {
                         <div className="border-t border-line px-6 py-5">
                           <div className="divide-y divide-line">
                             <SettingStatus
+                              icon={Mail}
+                              label="Envoi d’e-mails"
+                              value={
+                                adminSettings.emailConfigured
+                                  ? "Resend configuré"
+                                  : "Non configuré · réponses enregistrées seulement"
+                              }
+                              positive={adminSettings.emailConfigured}
+                            />
+                            <SettingStatus
                               icon={Bot}
                               label="Moteur d’audit"
                               value={
@@ -1039,6 +1100,8 @@ function AdminPage() {
                   </div>
                 )}
               </div>
+            ) : section === "stats" ? (
+              <StatsPanel data={funnel} loading={loading} />
             ) : (
               <section
                 role="tabpanel"
@@ -1302,12 +1365,21 @@ function AdminPage() {
                         </Button>
                       </div>
                     ) : null}
-                    <AdminDetails
-                      item={selected}
-                      onSaveLead={saveLead}
-                      onToggleRead={changeMessageRead}
-                      loading={loading}
-                    />
+                    <div key={selected?.id ?? "none"} className="rise-in">
+                      <AdminDetails
+                        item={selected}
+                        onSaveLead={saveLead}
+                        onToggleRead={changeMessageRead}
+                        onUnreadChange={(unreadMessages) =>
+                          setDashboard((current) =>
+                            current
+                              ? { ...current, counts: { ...current.counts, unreadMessages } }
+                              : current,
+                          )
+                        }
+                        loading={loading}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1388,6 +1460,7 @@ function AdminPage() {
               [
                 { id: "audits", label: "Audits", icon: FileSearch },
                 { id: "messages", label: "Messages", icon: Inbox },
+                { id: "stats", label: "Stats", icon: BarChart3 },
                 { id: "settings", label: "Réglages", icon: ShieldCheck },
               ] as const
             ).map(({ id, label, icon: NavIcon }) => {
@@ -1740,10 +1813,12 @@ function AdminDetails({
   item,
   onSaveLead,
   onToggleRead,
+  onUnreadChange,
   loading,
 }: {
   item: AdminItem | null;
   onToggleRead: (item: AdminMessageItem, read: boolean) => Promise<void>;
+  onUnreadChange: (unreadMessages: number) => void;
   onSaveLead: (
     item: AdminMessageItem,
     salesStatus: AdminSalesStatus,
@@ -1795,16 +1870,7 @@ function AdminDetails({
         <p className="mt-2 text-caption text-muted">{formatDate(item.createdAt)}</p>
         <div className="mt-5 flex flex-wrap items-center gap-3">
           {item.email ? (
-            <>
-              <span className="break-all text-sm text-ink">{item.email}</span>
-              <a
-                className="inline-flex min-h-10 items-center gap-2 rounded-pill bg-ink px-4 text-sm font-medium text-bg transition-opacity hover:opacity-85"
-                href={`mailto:${item.email}?subject=${encodeURIComponent("Réponse à votre demande sur Uxilyse")}`}
-              >
-                <Mail className="size-4" aria-hidden="true" />
-                Répondre par e-mail
-              </a>
-            </>
+            <span className="break-all text-sm text-ink">{item.email}</span>
           ) : (
             <p className="text-sm text-muted">E-mail non renseigné</p>
           )}
@@ -1820,6 +1886,11 @@ function AdminDetails({
           </p>
           <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{item.message}</p>
         </div>
+        <ReplyComposer
+          key={`${item.source}-${item.id}`}
+          item={item}
+          onUnreadChange={onUnreadChange}
+        />
         <form
           className="mt-5 rounded-2xl border border-line/70 bg-bg/60 p-4 sm:p-5"
           onSubmit={(event) => {
@@ -2090,6 +2161,284 @@ function AdminDetails({
         </div>
       ) : null}
     </article>
+  );
+}
+
+const FUNNEL_STATUS_LABEL = { sent: "Envoyé", saved: "Enregistré", failed: "Échec" } as const;
+
+function StatsPanel({ data, loading }: { data: AdminFunnelData | null; loading: boolean }) {
+  if (!data) {
+    return (
+      <div role="status" className="rounded-2xl bg-surface p-6 text-sm text-muted">
+        {loading ? "Chargement des statistiques…" : "Aucune donnée pour l’instant."}
+      </div>
+    );
+  }
+  const first = data.steps[0]?.sessions ?? 0;
+  const empty = data.steps.every((step) => step.events === 0);
+  return (
+    <div role="tabpanel" id="admin-panel" aria-labelledby="admin-tab-stats" className="space-y-5">
+      <div>
+        <h2 className="text-title font-semibold">Entonnoir de conversion</h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted">
+          {data.days} derniers jours · visiteurs uniques par étape. Mesure anonyme, sans cookie ni
+          adresse IP.
+        </p>
+      </div>
+
+      {empty ? (
+        <p className="rounded-2xl border border-dashed border-line p-6 text-sm text-muted">
+          Aucun événement enregistré. Les mesures apparaissent après le prochain déploiement, dès
+          que des visiteurs utilisent le site.
+        </p>
+      ) : (
+        <ol className="space-y-2 rounded-3xl border border-line/70 bg-surface p-4 shadow-border sm:p-6">
+          {data.steps.map((step, index) => {
+            const previous = index === 0 ? step.sessions : data.steps[index - 1].sessions;
+            const stepRate = previous > 0 ? Math.round((step.sessions / previous) * 100) : null;
+            const width = first > 0 ? Math.max(2, Math.round((step.sessions / first) * 100)) : 0;
+            return (
+              <li key={step.name} className="rounded-xl p-2 sm:p-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm font-medium text-ink">{step.label}</span>
+                  <span className="shrink-0 text-sm tabular-nums text-ink">
+                    {step.sessions}
+                    {index > 0 && stepRate !== null ? (
+                      <span className="ml-2 text-caption text-muted">
+                        {stepRate} % de l’étape précédente
+                      </span>
+                    ) : null}
+                  </span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-wash" aria-hidden="true">
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width] duration-500"
+                    style={{ width: `${width}%` }}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <DetailMetric label="Audits échoués" value={String(data.extras.audit_failed)} />
+        <DetailMetric label="Analyses annulées" value={String(data.extras.audit_cancelled)} />
+        <DetailMetric label="Liens partagés" value={String(data.extras.share_created)} />
+        <DetailMetric label="Rapports envoyés" value={String(data.extras.report_emailed)} />
+      </dl>
+
+      {data.ctaSources.length > 0 ? (
+        <section className="rounded-3xl border border-line/70 bg-surface p-4 shadow-border sm:p-6">
+          <h3 className="font-semibold">Où cliquent les visiteurs</h3>
+          <ul className="mt-3 divide-y divide-line">
+            {data.ctaSources.map((row) => (
+              <li key={row.source} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="text-muted">{row.source}</span>
+                <span className="font-medium tabular-nums text-ink">{row.clicks}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section className="rounded-3xl border border-line/70 bg-surface p-4 shadow-border sm:p-6">
+        <h3 className="font-semibold">Contacts qui ont reçu leur rapport ({data.leadsTotal})</h3>
+        {data.leads.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">Aucun contact pour l’instant.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-line">
+            {data.leads.map((lead) => (
+              <li key={lead.id} className="py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <a
+                    href={`mailto:${lead.email}`}
+                    className="break-all text-sm font-medium text-ink hover:underline"
+                  >
+                    {lead.email}
+                  </a>
+                  <span className="text-caption text-muted">
+                    {FUNNEL_STATUS_LABEL[lead.status]} · {formatDate(lead.createdAt)}
+                  </span>
+                </div>
+                <p className="mt-1 break-all text-caption text-muted">
+                  {lead.url?.replace(/^https?:\/\//, "") ?? "Audit sur captures"}
+                  {lead.score !== null ? ` · ${lead.score}/100` : ""}
+                  {lead.followUp ? " · accepte d’être relancé" : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function ReplyComposer({
+  item,
+  onUnreadChange,
+}: {
+  item: AdminMessageItem;
+  onUnreadChange: (unreadMessages: number) => void;
+}) {
+  const defaultSubject = "Réponse à votre demande sur Uxilyse";
+  const [replies, setReplies] = useState<AdminReplyItem[] | null>(null);
+  const [subject, setSubject] = useState(defaultSubject);
+  const [body, setBody] = useState(
+    item.name ? `Bonjour ${item.name.split(" ")[0]},\n\n` : "Bonjour,\n\n",
+  );
+  const [sending, setSending] = useState(false);
+  const [feedback, setFeedback] = useState<{ kind: "ok" | "warn" | "error"; text: string } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let active = true;
+    void getAdminMessageReplies({ data: { id: item.id, source: item.source } })
+      .then((rows) => {
+        if (active) setReplies(rows);
+      })
+      .catch(() => {
+        if (active) setReplies([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [item.id, item.source]);
+
+  if (!item.email) {
+    return (
+      <p className="mt-5 rounded-2xl border border-dashed border-line p-4 text-sm text-muted">
+        Ce message n’a pas d’adresse e-mail : impossible d’y répondre directement.
+      </p>
+    );
+  }
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending) return;
+    setSending(true);
+    setFeedback(null);
+    try {
+      const result = await replyToAdminMessage({
+        data: { id: item.id, source: item.source, subject, body },
+      });
+      setReplies(result.replies);
+      onUnreadChange(result.unreadMessages);
+      if (result.status === "sent") {
+        setFeedback({ kind: "ok", text: `Réponse envoyée à ${item.email}.` });
+        setBody("");
+      } else if (result.status === "saved") {
+        setFeedback({
+          kind: "warn",
+          text: "Réponse enregistrée mais pas envoyée : l’envoi d’e-mails n’est pas configuré (RESEND_API_KEY et MAIL_FROM). Vous pouvez l’envoyer depuis votre messagerie.",
+        });
+      } else {
+        setFeedback({ kind: "error", text: result.error ?? "L’envoi a échoué. Réessayez." });
+      }
+    } catch (sendError) {
+      setFeedback({
+        kind: "error",
+        text: sendError instanceof Error ? sendError.message : "L’envoi a échoué. Réessayez.",
+      });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const mailto = `mailto:${item.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+  return (
+    <section className="mt-5 rounded-2xl border border-line/70 bg-bg/60 p-4 sm:p-5">
+      <h3 className="font-semibold">Répondre</h3>
+      <p className="mt-1 text-caption text-muted">
+        Envoi à <span className="break-all font-medium text-ink">{item.email}</span>
+      </p>
+
+      {replies && replies.length > 0 ? (
+        <ul className="mt-4 space-y-2">
+          {replies.map((reply) => (
+            <li key={reply.id} className="rounded-xl bg-wash/70 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
+                <span className="font-medium text-ink">{reply.subject}</span>
+                <span
+                  className={
+                    reply.status === "sent"
+                      ? "font-medium text-praise"
+                      : reply.status === "failed"
+                        ? "font-medium text-critical"
+                        : "font-medium text-subtle"
+                  }
+                >
+                  {reply.status === "sent"
+                    ? "Envoyée"
+                    : reply.status === "failed"
+                      ? "Échec d’envoi"
+                      : "Enregistrée"}{" "}
+                  · {formatDate(reply.createdAt)}
+                </span>
+              </div>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted">
+                {reply.body}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <form onSubmit={(event) => void send(event)} className="mt-4 grid gap-3">
+        <label className="block text-sm font-medium">
+          Objet
+          <input
+            value={subject}
+            onChange={(event) => setSubject(event.target.value)}
+            maxLength={200}
+            required
+            className="mt-2 h-11 w-full rounded-pill border border-line bg-surface px-4 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent sm:text-sm"
+          />
+        </label>
+        <label className="block text-sm font-medium">
+          Message
+          <textarea
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            rows={7}
+            maxLength={5000}
+            required
+            className="mt-2 w-full resize-y rounded-2xl border border-line bg-surface px-4 py-3 text-base text-ink outline-none placeholder:text-subtle focus-visible:ring-2 focus-visible:ring-accent sm:text-sm"
+            placeholder="Votre réponse…"
+          />
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" size="sm" loading={sending} disabled={body.trim() === ""}>
+            <Mail className="size-4" aria-hidden="true" />
+            {sending ? "Envoi…" : "Envoyer la réponse"}
+          </Button>
+          <a
+            href={mailto}
+            className="inline-flex min-h-10 items-center rounded-pill px-3 text-sm text-muted underline-offset-4 hover:text-ink hover:underline"
+          >
+            Ouvrir dans ma messagerie
+          </a>
+        </div>
+        {feedback ? (
+          <p
+            role="status"
+            className={`rounded-xl px-3 py-2 text-sm ${
+              feedback.kind === "ok"
+                ? "bg-praise/10 text-praise"
+                : feedback.kind === "warn"
+                  ? "bg-major/10 text-major"
+                  : "bg-critical/10 text-critical"
+            }`}
+          >
+            {feedback.text}
+          </p>
+        ) : null}
+      </form>
+    </section>
   );
 }
 

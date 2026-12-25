@@ -1,3 +1,4 @@
+import { haptic } from "@/lib/haptic";
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -50,7 +51,14 @@ export function ThemeToggle() {
       aria-label={darkMode ? "Activer le mode clair" : "Activer le mode sombre"}
       aria-pressed={darkMode}
       title={darkMode ? "Mode clair" : "Mode sombre"}
-      onClick={() => setDarkMode((current) => !current)}
+      onClick={() => {
+        // Fondu doux des couleurs pendant le changement de thème.
+        const root = document.documentElement;
+        root.classList.add("theme-switching");
+        window.setTimeout(() => root.classList.remove("theme-switching"), 400);
+        haptic();
+        setDarkMode((current) => !current);
+      }}
       className="inline-flex size-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-wash hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       {darkMode ? (

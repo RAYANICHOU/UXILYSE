@@ -41,6 +41,27 @@ Les audits conservent leur URL sans paramètres ni fragment, le rapport et les m
 
 Les réglages de l’espace `/admin` distinguent l’accès au compte du fonctionnement de l’application : ils affichent l’état du moteur OpenRouter, du stockage, de la conservation des audits et de la réception des demandes. Le formulaire public `/designers` peut être mis en pause ou réactivé depuis l’admin ; l’API vérifie aussi cet état côté serveur. Les demandes sont enregistrées dans `contact_requests`, affichées dans « Prospects » → « Contacts » et ne déclenchent aucun e-mail automatique. Les réglages sont conservés dans `admin_workspace_settings` ; les versions de session sont stockées dans `admin_credentials` afin de révoquer les sessions après un changement d’identifiants.
 
+## Comptes, partage et réponses
+
+- **Comptes** (`src/lib/accounts.ts`, `src/lib/account-session.server.ts`, page `/compte`) : inscription et connexion par e-mail et mot de passe (haché par scrypt). La session est un cookie `__Host-uxilyse-session` valable 30 jours ; seule l'empreinte du jeton est en base (`app_sessions`). Les audits réussis faits en étant connecté sont copiés dans `user_audits` et conservés sans la limite de 30 jours. À la connexion, les audits récents de l'appareil encore présents en base sont rattachés au compte. Le Better Auth du dossier `src/lib/auth/` reste désactivé et n'est pas utilisé.
+- **Partage** (`src/lib/share.ts`, page `/r/<jeton>`) : le bouton « Partager » du rapport copie une version figée du rapport dans `shared_reports`. Le lien est en lecture seule, non indexé (`noindex`) et peut être désactivé depuis la notification qui suit le partage. Il n'inclut pas la capture d'écran. Les rapports faits avant cette fonction n'ont pas d'identifiant serveur et ne peuvent pas être partagés.
+- **Réponses aux messages** (`replyToAdminMessage` dans `src/lib/admin.ts`, `src/lib/mailer.server.ts`) : l'admin peut répondre depuis le détail d'un message. L'envoi passe par l'API Resend ; configure `RESEND_API_KEY` et `MAIL_FROM` (adresse d'un domaine vérifié dans Resend, par exemple `Uxilyse <contact@uxilyse.com>`), et éventuellement `MAIL_REPLY_TO`, côté serveur uniquement. Sans ces variables, la réponse est seulement enregistrée (`message_replies`, statut « Enregistrée ») et l'admin peut l'envoyer depuis sa messagerie. Une réponse marque le message comme lu et passe le prospect « À traiter » en « Contacté ».
+- Limites de débit : connexion et inscription 10 par 15 min, création de liens 30 par heure (`src/lib/rate-limit.ts`).
+- Migration : `migrations/0012_accounts_sharing_replies.sql`.
+
+## Audit gratuit puis compte obligatoire
+
+- Le premier audit sans compte est libre. Après un audit réussi, le serveur pose le cookie `__Host-uxilyse-free` ; `runAudit` refuse ensuite les audits d'un visiteur sans compte (`errorKind: "auth_required"`) et le site ouvre la fenêtre de connexion (`src/components/lumen/auth-gate.tsx`). Une fois connecté, l'audit en attente se lance tout seul. Cette règle est un levier de conversion, pas une barrière de sécurité : un visiteur qui efface ses cookies retrouve un audit gratuit.
+- **Google et Facebook** (`src/lib/oauth.server.ts`, routes `/api/oauth/<fournisseur>/start` et `/callback`) : flux OAuth 2.0 maison (PKCE pour Google, jeton d'état en cookie). Les boutons n'apparaissent que si les variables serveur existent : `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` et `FACEBOOK_APP_ID` + `FACEBOOK_APP_SECRET`. URL de retour à déclarer chez chaque fournisseur : `<SITE_URL>/api/oauth/google/callback` et `<SITE_URL>/api/oauth/facebook/callback` (définis `SITE_URL`). Un compte est rattaché à un compte e-mail existant uniquement si le fournisseur confirme l'adresse.
+- Migration : `migrations/0014_oauth_accounts.sql`.
+
+## Entonnoir de conversion
+
+- **Mesure** (`src/lib/analytics-events.ts`, `src/lib/analytics.ts`, `src/lib/track.ts`) : événements anonymes (identifiant de session aléatoire dans le navigateur, ni cookie ni adresse IP, « Ne pas me suivre » respecté) stockés 90 jours dans `funnel_events`. Pour mesurer une nouvelle action, ajoute son nom à `EVENT_NAMES` puis appelle `track("nom", { … })`. L'onglet « Statistiques » de l'admin affiche les visiteurs uniques par étape (`FUNNEL_STEPS`), les sources des clics d'appel à l'action et les contacts.
+- **Appel à l'action du rapport** : « Faire corriger ces points » (sous le verdict) et « Être accompagné » (en bas) ouvrent `/designers` avec l'URL, le score et le nombre de problèmes critiques ; le message est prérempli et modifiable.
+- **Rapport par e-mail sans compte** (`src/components/lumen/email-report.tsx`, `src/lib/report-email.ts`) : envoie le score, les priorités et le lien `/r/<jeton>`. Les adresses sont enregistrées dans `report_leads` avec le consentement facultatif à être recontacté. Définis `SITE_URL` (par exemple `https://www.uxilyse.com`) pour fixer le domaine des liens envoyés.
+- Migration : `migrations/0013_funnel_events_report_leads.sql`.
+
 ## Export du rapport
 
 Le bouton « Exporter en PDF » ouvre la boîte de dialogue d'impression du navigateur ; choisissez « Enregistrer au format PDF ». Le PDF est un document dédié, distinct de la page web : synthèse et score, aperçu de l'interface, détail des scores, constats avec recommandations, actions prioritaires et points forts. Il est mis en page en A4 paysage avec Lexend, le logo Uxilyse, une hiérarchie éditoriale et des règles de pagination et de retour à la ligne pour éviter les débordements.

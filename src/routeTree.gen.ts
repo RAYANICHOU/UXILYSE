@@ -11,8 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as CompteRouteImport } from './routes/compte'
 import { Route as DesignersRouteImport } from './routes/designers'
+import { Route as RTokenRouteImport } from './routes/r.$token'
 import { Route as ApiCronPruneAuditsRouteImport } from './routes/api/cron/prune-audits'
+import { Route as ApiOauthProviderCallbackRouteImport } from './routes/api/oauth/$provider/callback'
+import { Route as ApiOauthProviderStartRouteImport } from './routes/api/oauth/$provider/start'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -24,9 +28,19 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CompteRoute = CompteRouteImport.update({
+  id: '/compte',
+  path: '/compte',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DesignersRoute = DesignersRouteImport.update({
   id: '/designers',
   path: '/designers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RTokenRoute = RTokenRouteImport.update({
+  id: '/r/$token',
+  path: '/r/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCronPruneAuditsRoute = ApiCronPruneAuditsRouteImport.update({
@@ -34,39 +48,91 @@ const ApiCronPruneAuditsRoute = ApiCronPruneAuditsRouteImport.update({
   path: '/api/cron/prune-audits',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOauthProviderCallbackRoute =
+  ApiOauthProviderCallbackRouteImport.update({
+    id: '/api/oauth/$provider/callback',
+    path: '/api/oauth/$provider/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiOauthProviderStartRoute = ApiOauthProviderStartRouteImport.update({
+  id: '/api/oauth/$provider/start',
+  path: '/api/oauth/$provider/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compte': typeof CompteRoute
   '/designers': typeof DesignersRoute
+  '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
+  '/api/oauth/$provider/callback': typeof ApiOauthProviderCallbackRoute
+  '/api/oauth/$provider/start': typeof ApiOauthProviderStartRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compte': typeof CompteRoute
   '/designers': typeof DesignersRoute
+  '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
+  '/api/oauth/$provider/callback': typeof ApiOauthProviderCallbackRoute
+  '/api/oauth/$provider/start': typeof ApiOauthProviderStartRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/compte': typeof CompteRoute
   '/designers': typeof DesignersRoute
+  '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
+  '/api/oauth/$provider/callback': typeof ApiOauthProviderCallbackRoute
+  '/api/oauth/$provider/start': typeof ApiOauthProviderStartRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/designers' | '/api/cron/prune-audits'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/compte'
+    | '/designers'
+    | '/r/$token'
+    | '/api/cron/prune-audits'
+    | '/api/oauth/$provider/callback'
+    | '/api/oauth/$provider/start'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/designers' | '/api/cron/prune-audits'
-  id: '__root__' | '/' | '/admin' | '/designers' | '/api/cron/prune-audits'
+  to:
+    | '/'
+    | '/admin'
+    | '/compte'
+    | '/designers'
+    | '/r/$token'
+    | '/api/cron/prune-audits'
+    | '/api/oauth/$provider/callback'
+    | '/api/oauth/$provider/start'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/compte'
+    | '/designers'
+    | '/r/$token'
+    | '/api/cron/prune-audits'
+    | '/api/oauth/$provider/callback'
+    | '/api/oauth/$provider/start'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  CompteRoute: typeof CompteRoute
   DesignersRoute: typeof DesignersRoute
+  RTokenRoute: typeof RTokenRoute
   ApiCronPruneAuditsRoute: typeof ApiCronPruneAuditsRoute
+  ApiOauthProviderCallbackRoute: typeof ApiOauthProviderCallbackRoute
+  ApiOauthProviderStartRoute: typeof ApiOauthProviderStartRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -85,11 +151,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/compte': {
+      id: '/compte'
+      path: '/compte'
+      fullPath: '/compte'
+      preLoaderRoute: typeof CompteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/designers': {
       id: '/designers'
       path: '/designers'
       fullPath: '/designers'
       preLoaderRoute: typeof DesignersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/r/$token': {
+      id: '/r/$token'
+      path: '/r/$token'
+      fullPath: '/r/$token'
+      preLoaderRoute: typeof RTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/cron/prune-audits': {
@@ -99,14 +179,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronPruneAuditsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/oauth/$provider/callback': {
+      id: '/api/oauth/$provider/callback'
+      path: '/api/oauth/$provider/callback'
+      fullPath: '/api/oauth/$provider/callback'
+      preLoaderRoute: typeof ApiOauthProviderCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/oauth/$provider/start': {
+      id: '/api/oauth/$provider/start'
+      path: '/api/oauth/$provider/start'
+      fullPath: '/api/oauth/$provider/start'
+      preLoaderRoute: typeof ApiOauthProviderStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  CompteRoute: CompteRoute,
   DesignersRoute: DesignersRoute,
+  RTokenRoute: RTokenRoute,
   ApiCronPruneAuditsRoute: ApiCronPruneAuditsRoute,
+  ApiOauthProviderCallbackRoute: ApiOauthProviderCallbackRoute,
+  ApiOauthProviderStartRoute: ApiOauthProviderStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -28,6 +28,8 @@ export const Route = createFileRoute("/api/cron/prune-audits")({
           const result = await pruneExpiredAudits(sql.query);
           const { pruneRateLimits } = await import("@/lib/rate-limit");
           await pruneRateLimits(sql.query);
+          const { pruneFunnelEvents } = await import("@/lib/analytics");
+          await pruneFunnelEvents(sql.query);
           const staleFailed = await failStalePendingAudits(sql.query);
           return Response.json({
             success: true,

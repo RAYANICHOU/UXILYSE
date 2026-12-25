@@ -36,6 +36,7 @@ type AuditState = {
   finishAudit: (record: AuditRecord, screenshotUrl: string | null) => void;
   failAudit: () => void;
   openRecent: (id: string) => void;
+  openRecord: (record: AuditRecord) => void;
   removeRecent: (id: string) => void;
   reset: () => void;
 };
@@ -135,6 +136,8 @@ export const useAuditStore = create<AuditState>((set, get) => ({
       requestId: null,
     });
   },
+  openRecord: (record) =>
+    set({ phase: "report", current: record, screenshotUrl: null, requestId: null }),
   removeRecent: (id) => {
     const recents = get().recents.filter((item) => item.id !== id);
     saveRecents(recents);
@@ -161,10 +164,12 @@ export function makeRecord(
     url?: string;
     imageCount: number;
     site?: SiteAudit;
+    serverId?: string;
   },
 ): AuditRecord {
   return {
     id: crypto.randomUUID(),
+    serverId: source.serverId,
     createdAt: Date.now(),
     url: source.url,
     imageCount: source.imageCount,
