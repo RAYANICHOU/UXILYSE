@@ -3,8 +3,8 @@
  * le long du bord droit, avec un repère bleu et le pourcentage lu en filigrane.
  * Au survol ou au maintien, les graduations proches du curseur s'agrandissent et s'écartent
  * légèrement (effet de loupe). Un clic ou un glissé sur la règle fait défiler la page.
- * Sur écran tactile : version très discrète (graduations majeures seulement), visible pendant
- * le défilement, puis elle s'efface ; elle ne capte aucun geste.
+ * Sur écran tactile : une fine pilule bleue le long du bord droit, visible pendant le défilement
+ * puis effacée ; sa hauteur suit la part de page visible et elle ne capte aucun geste.
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 
@@ -20,8 +20,8 @@ export function ScrollRuler() {
   const [active, setActive] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [count, setCount] = useState(0);
+  const rulerRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
-  const markerRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
   const tickRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const dragging = useRef(false);
@@ -81,7 +81,14 @@ export function ScrollRuler() {
       const track = trackRef.current;
       if (track) setCount(Math.floor(track.clientHeight / TICK_GAP) + 1);
       const progress = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
-      markerRef.current?.style.setProperty("--p", String(progress));
+      const ruler = rulerRef.current;
+      ruler?.style.setProperty("--p", String(progress));
+      // Hauteur de la pilule tactile : proportion de la page visible (bornée pour rester lisible).
+      const share = Math.min(
+        1,
+        Math.max(0.08, window.innerHeight / Math.max(root.scrollHeight, 1)),
+      );
+      ruler?.style.setProperty("--h", `${share * 100}%`);
       if (labelRef.current) {
         labelRef.current.textContent = `${String(Math.round(progress * 100)).padStart(3, "0")}%`;
       }
@@ -137,6 +144,7 @@ export function ScrollRuler() {
 
   return (
     <div
+      ref={rulerRef}
       aria-hidden="true"
       className="scroll-ruler"
       data-active={active}
@@ -164,7 +172,8 @@ export function ScrollRuler() {
             />
           ))}
         </div>
-        <div ref={markerRef} className="scroll-ruler-marker">
+        <span className="scroll-ruler-thumb" />
+        <div className="scroll-ruler-marker">
           <span ref={labelRef} className="scroll-ruler-label">
             000%
           </span>
