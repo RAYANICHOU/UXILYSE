@@ -63,7 +63,7 @@ export function Header() {
           </Button>
         ) : null}
         {pathname !== "/designers" ? (
-          <Button asChild variant="outline" size="sm" className="mr-1">
+          <Button asChild variant="outline" size="sm" className="mr-1 border border-ink/20">
             <Link to="/designers">
               <span className="hidden sm:inline">Nous contacter</span>
               <span className="sm:hidden">Contact</span>

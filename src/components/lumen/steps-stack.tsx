@@ -49,7 +49,9 @@ export function StepsStack({ items }: { items: readonly Step[] }) {
                 {item.title}
               </h3>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-muted sm:mt-1.5">{item.body}</p>
+            <p className="mt-2 text-sm leading-normal text-muted sm:mt-1.5 sm:leading-relaxed">
+              {item.body}
+            </p>
           </div>
         ))}
       </div>
