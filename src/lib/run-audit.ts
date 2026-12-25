@@ -186,7 +186,7 @@ function takeNonEmptyStrings(value: unknown, limit: number, maxLength: number): 
   return result;
 }
 
-export type PageFetchOutcome =
+type PageFetchOutcome =
   | { kind: "ok"; html: string; url: string }
   | { kind: "not-found" }
   | { kind: "blocked" }
@@ -439,7 +439,7 @@ async function captureScreenshot(
   }
 }
 
-export const SYSTEM_PROMPT = `Tu es directrice du design chez Lumen, un studio d'audit UX/UI d'une exigence voisine d'Apple.
+const SYSTEM_PROMPT = `Tu es directrice du design chez Lumen, un studio d'audit UX/UI d'une exigence voisine d'Apple.
 Tu parles français, avec une langue calme, précise, sans jargon inutile et sans flatterie.
 
 Tu juges chaque interface sur EXACTEMENT ces 8 dimensions (le champ "scores" et les "category" des findings utilisent ces clés) :
@@ -571,7 +571,7 @@ function parseModelJson(text: string): unknown {
   }
 }
 
-export type RunAuditResult =
+type RunAuditResult =
   | {
       ok: true;
       /** Identifiant de l'audit enregistré côté serveur. */

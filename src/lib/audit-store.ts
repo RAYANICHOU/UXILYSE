@@ -14,7 +14,7 @@ const MAX_RECENTS = 8;
 
 export type Phase = "idle" | "analyzing" | "report";
 
-export type EngineMode = "unknown" | "ai";
+type EngineMode = "unknown" | "ai";
 
 type AuditState = {
   phase: Phase;

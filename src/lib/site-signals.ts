@@ -16,7 +16,7 @@ export type PageSignals = {
   objectiveFacts: string[];
 };
 
-export type SiteType =
+type SiteType =
   | "e-commerce"
   | "marketplace"
   | "application web"

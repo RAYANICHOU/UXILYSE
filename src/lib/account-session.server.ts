@@ -7,7 +7,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { deleteCookie, getCookie, setCookie } from "@tanstack/react-start/server";
 import { getSql } from "@/lib/db";
 
-export const ACCOUNT_COOKIE = "__Host-uxilyse-session";
+const ACCOUNT_COOKIE = "__Host-uxilyse-session";
 const SESSION_DAYS = 30;
 
 export type AccountUser = { id: string; email: string; name: string };

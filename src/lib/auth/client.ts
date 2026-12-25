@@ -81,8 +81,8 @@ type PopupMessage = { source: "grok-auth-popup"; token: string | null; error?: s
  * federating through the Grok auth broker.
  *
  * - **Live preview** (`*.grok-sandbox.com` iframe): opens a POPUP to
- *   `/auth/popup`, served by the template Vite plugin (see `vite.config.ts` +
- *   `popup.server.ts`) — 302s to the broker/upstream login (no app chrome) and,
+ *   `/auth/popup`, served by the template Vite plugin (see `vite.config.ts`)
+ *   — 302s to the broker/upstream login (no app chrome) and,
  *   on return, posts the session bearer token back. We store it and refresh the
  *   session; no top-level navigation of the iframe to the broker.
  * - **Deployed** (and local non-iframe): a normal full-page redirect into the broker.

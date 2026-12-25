@@ -17,7 +17,7 @@ const TrackSchema = z.object({
     .optional(),
 });
 
-export const EVENT_RETENTION_DAYS = 90;
+const EVENT_RETENTION_DAYS = 90;
 
 export const trackEvent = createServerFn({ method: "POST" })
   .validator((input: unknown) => TrackSchema.parse(input))

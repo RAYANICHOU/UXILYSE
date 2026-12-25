@@ -11,7 +11,6 @@ const buttonVariants = cva(
         default: "bg-ink text-bg hover:opacity-90",
         ghost: "bg-transparent text-ink hover:bg-wash",
         outline: "bg-surface text-ink shadow-border hover:shadow-border-hover",
-        link: "h-auto bg-transparent px-0 text-accent hover:opacity-80",
       },
       size: {
         default: "h-11 rounded-pill px-5 text-sm",

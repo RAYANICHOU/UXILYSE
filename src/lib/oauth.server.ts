@@ -6,8 +6,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { getSql } from "@/lib/db";
 
-export type OAuthProvider = "google" | "facebook";
-export type OAuthProfile = { id: string; email: string | null; verified: boolean; name: string };
+type OAuthProvider = "google" | "facebook";
+type OAuthProfile = { id: string; email: string | null; verified: boolean; name: string };
 
 export function isOAuthProvider(value: string): value is OAuthProvider {
   return value === "google" || value === "facebook";

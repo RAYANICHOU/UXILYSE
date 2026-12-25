@@ -20,7 +20,7 @@ export async function deleteAuditsByIds(query: AdminAuditQuery, ids: string[]) {
 }
 
 /** Durée au-delà de laquelle un audit « en cours » est considéré comme interrompu. */
-export const STALE_PENDING_MINUTES = 10;
+const STALE_PENDING_MINUTES = 10;
 
 /** Marque comme échoués les audits restés « en cours » (fonction coupée avant la fin). */
 export async function failStalePendingAudits(query: AdminAuditQuery) {

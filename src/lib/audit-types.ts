@@ -14,7 +14,7 @@ export const SCORE_KEYS = [
   "contentRichness",
 ] as const;
 
-export type ScoreKey = (typeof SCORE_KEYS)[number];
+type ScoreKey = (typeof SCORE_KEYS)[number];
 
 export type FindingSeverity = "critical" | "major" | "minor" | "praise";
 export type FindingConfidence = "high" | "medium" | "low";
@@ -37,7 +37,7 @@ export const FINDING_CATEGORIES = [
   "Densité et richesse du contenu",
 ] as const;
 
-export type FindingCategory = (typeof FINDING_CATEGORIES)[number];
+type FindingCategory = (typeof FINDING_CATEGORIES)[number];
 
 export type AuditScores = Record<ScoreKey, number>;
 
@@ -65,7 +65,7 @@ export type AuditFinding = {
   improvement: string;
 };
 
-export type AuditSource = "ai";
+type AuditSource = "ai";
 
 export type AuditReport = {
   productName: string;
@@ -131,15 +131,4 @@ export const SEVERITY_LABELS: Record<FindingSeverity, string> = {
   major: "Important",
   minor: "Mineur",
   praise: "Réussi",
-};
-
-export const CATEGORY_LABELS: Record<string, string> = {
-  "Proposition de valeur": "Proposition de valeur",
-  "Hiérarchie visuelle": "Hiérarchie visuelle",
-  "Charge cognitive": "Charge cognitive",
-  "Guidage utilisateur": "Guidage utilisateur",
-  "Preuve sociale": "Preuve sociale",
-  "Accessibilité visuelle": "Accessibilité visuelle",
-  "Engagement émotionnel": "Engagement émotionnel",
-  "Densité et richesse du contenu": "Densité et richesse du contenu",
 };

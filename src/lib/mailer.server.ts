@@ -4,7 +4,7 @@
  * MAIL_FROM doit appartenir à un domaine vérifié dans Resend, par exemple « Uxilyse <contact@uxilyse.com> ».
  */
 
-export type MailResult = { status: "sent" | "saved" | "failed"; error?: string };
+type MailResult = { status: "sent" | "saved" | "failed"; error?: string };
 
 export function isMailConfigured() {
   return Boolean(process.env.RESEND_API_KEY?.trim() && process.env.MAIL_FROM?.trim());

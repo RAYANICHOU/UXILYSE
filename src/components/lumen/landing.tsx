@@ -9,6 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AuthGate } from "@/components/lumen/auth-gate";
 import { Dropzone } from "@/components/lumen/dropzone";
+import { StepsStack } from "@/components/lumen/steps-stack";
 import { SubmitIconButton } from "@/components/ui/submit-icon-button";
 import { Input } from "@/components/ui/input";
 import { compressImage, isImageFile } from "@/lib/compress-image";
@@ -267,7 +268,7 @@ export function Landing() {
                 void submit(sample.url);
               }}
               disabled={!ready || images.length > 0}
-              className="h-11 rounded-pill bg-surface/60 px-5 text-sm text-ink shadow-border transition-[background-color,transform] duration-150 hover:bg-wash active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40"
+              className="h-11 rounded-pill bg-surface px-5 text-sm text-ink shadow-border transition-[background-color,transform] duration-150 hover:bg-wash active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40"
             >
               {sample.label}
             </button>
@@ -331,12 +332,12 @@ export function Landing() {
         >
           <h2
             id="how-it-works-heading"
-            className="mb-6 text-center text-caption font-medium tracking-wide text-subtle uppercase"
+            className="mb-8 text-center text-caption font-medium tracking-wide text-subtle uppercase"
           >
             Comment fonctionne l’audit
           </h2>
-          <div className="grid gap-4 text-center sm:grid-cols-3 sm:gap-6">
-            {[
+          <StepsStack
+            items={[
               {
                 step: "01",
                 title: "Observer",
@@ -352,18 +353,12 @@ export function Landing() {
                 title: "Agir",
                 body: "Un score sur 100, des constats priorisés et des actions concrètes.",
               },
-            ].map((item) => (
-              <div key={item.step} className="landing-glass-step">
-                <p className="text-caption font-medium tabular-nums text-subtle">{item.step}</p>
-                <h3 className="mt-2 text-sm font-medium text-ink">{item.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{item.body}</p>
-              </div>
-            ))}
-          </div>
+            ]}
+          />
         </section>
       </main>
 
-      <footer className="border-t border-line/60 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:py-5">
+      <footer className="border-t border-line/60 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:py-5">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
           <nav
             aria-label="Liens de pied de page"

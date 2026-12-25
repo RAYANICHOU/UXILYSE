@@ -36,7 +36,7 @@ const CONFIDENCE_RANK: Record<FindingConfidence, number> = {
   high: 2,
 };
 
-export type FindingThemeGroup = {
+type FindingThemeGroup = {
   category: string;
   findings: { finding: AuditFinding; index: number }[];
 };

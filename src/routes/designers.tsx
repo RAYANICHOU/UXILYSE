@@ -105,7 +105,7 @@ function ContactPage() {
           <ArrowLeft className="size-4" /> Retour à l'audit
         </Link>
         <section className="mt-8 rounded-2xl bg-surface p-6 shadow-border sm:mt-16 sm:p-10">
-          <p className="text-caption font-medium tracking-widest text-subtle">Contact</p>
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">Contact</p>
           <h1 className="mt-5 text-display font-medium tracking-tight">Parlons de votre projet.</h1>
           {contactFormEnabled === null ? (
             <p role="status" className="mt-4 max-w-lg text-body leading-relaxed text-muted">
