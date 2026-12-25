@@ -5,6 +5,7 @@
  */
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { Toaster } from "sonner";
+import { ScrollRuler } from "@/components/lumen/scroll-ruler";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import appCss from "../styles.css?url";
 
@@ -19,6 +20,7 @@ function AppShell() {
       <body>
         <PreviewHostBridge />
         <Outlet />
+        <ScrollRuler />
         <Toaster
           position="top-center"
           offset={{ top: "max(1rem, env(safe-area-inset-top))" }}
