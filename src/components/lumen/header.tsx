@@ -108,7 +108,7 @@ export function Header() {
         tabIndex={-1}
         aria-hidden="true"
         onClick={() => setMenuOpen(false)}
-        className={`fixed inset-0 bg-black/40 transition-opacity duration-500 sm:hidden ${
+        className={`fixed inset-0 bg-black/55 transition-opacity duration-500 sm:hidden ${
           menuOpen ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       />
@@ -180,56 +180,58 @@ export function Header() {
         </button>
       </div>
 
-      <nav
-        id="menu-mobile"
-        aria-label="Menu"
-        inert={!menuOpen}
-        data-open={menuOpen}
-        className="menu-panel fixed inset-x-0 top-0 flex h-[min(80dvh,640px)] flex-col overflow-hidden px-5 pb-8 pt-[calc(max(1rem,env(safe-area-inset-top))+4.75rem)] sm:hidden"
-      >
-        <LumenMark className="pointer-events-none absolute -bottom-10 -right-8 size-64 text-white/[0.07]" />
-        <ul className="relative">
-          {links.map((item, index) => (
-            <li key={item.key}>
-              <Link
-                to={item.to}
-                onClick={() => {
-                  item.onClick?.();
-                  setMenuOpen(false);
-                }}
-                style={delay(index)}
-                className={row}
-              >
-                <span className="flex items-baseline gap-3">
-                  <span className="font-sans text-sm tracking-normal text-white/40">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  {item.label}
-                </span>
-                <span className="flex items-center gap-2">
-                  {item.hint ? (
-                    <span className="max-w-[7rem] truncate font-sans text-caption tracking-normal text-white/50">
-                      {item.hint}
-                    </span>
-                  ) : null}
-                  <ArrowUpRight
-                    className="size-6 text-[#7db7ff] transition-transform duration-300 group-active:translate-x-0.5 group-active:-translate-y-0.5"
-                    strokeWidth={1.6}
-                  />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <p
-          style={delay(links.length)}
-          className="menu-item relative mt-auto font-display text-title leading-tight tracking-tight text-white/90"
+      <div className="menu-shell pointer-events-none fixed inset-x-0 top-0 sm:hidden">
+        <nav
+          id="menu-mobile"
+          aria-label="Menu"
+          inert={!menuOpen}
+          data-open={menuOpen}
+          className="menu-panel pointer-events-auto relative flex h-[min(80dvh,640px)] flex-col overflow-hidden px-5 pb-8 pt-[calc(max(1rem,env(safe-area-inset-top))+4.75rem)] sm:hidden"
         >
-          Voir clair,
-          <br />
-          agir juste<span className="text-[#7db7ff]">.</span>
-        </p>
-      </nav>
+          <LumenMark className="pointer-events-none absolute -bottom-10 -right-8 size-64 text-white/[0.07]" />
+          <ul className="relative">
+            {links.map((item, index) => (
+              <li key={item.key}>
+                <Link
+                  to={item.to}
+                  onClick={() => {
+                    item.onClick?.();
+                    setMenuOpen(false);
+                  }}
+                  style={delay(index)}
+                  className={row}
+                >
+                  <span className="flex items-baseline gap-3">
+                    <span className="font-sans text-sm tracking-normal text-white/40">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    {item.label}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    {item.hint ? (
+                      <span className="max-w-[7rem] truncate font-sans text-caption tracking-normal text-white/50">
+                        {item.hint}
+                      </span>
+                    ) : null}
+                    <ArrowUpRight
+                      className="size-6 text-[#7db7ff] transition-transform duration-300 group-active:translate-x-0.5 group-active:-translate-y-0.5"
+                      strokeWidth={1.6}
+                    />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p
+            style={delay(links.length)}
+            className="menu-item relative mt-auto font-display text-title leading-tight tracking-tight text-white/90"
+          >
+            Voir clair,
+            <br />
+            agir juste<span className="text-[#7db7ff]">.</span>
+          </p>
+        </nav>
+      </div>
     </header>
   );
 }
