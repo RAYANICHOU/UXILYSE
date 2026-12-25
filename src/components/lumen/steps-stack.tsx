@@ -6,9 +6,10 @@ export type Step = { step: string; title: string; body: string };
 function cardVars(index: number, t: number): CSSProperties {
   const r = index - t;
   const passed = r < 0;
-  const y = passed ? r * 56 : r * 16;
-  const scale = passed ? 1 : 1 - r * 0.06;
-  const opacity = passed ? Math.max(0, 1 + r * 1.5) : Math.max(0.4, 1 - r * 0.18);
+  // Carte passée : elle monte et s'efface. Cartes derrière : décalées vers le bas, bien visibles.
+  const y = passed ? r * 70 : r * 28;
+  const scale = passed ? 1 : 1 - r * 0.05;
+  const opacity = passed ? Math.max(0, 1 + r) : 1 - r * 0.1;
   return {
     "--y": `${y.toFixed(1)}px`,
     "--s": scale.toFixed(3),
@@ -16,8 +17,6 @@ function cardVars(index: number, t: number): CSSProperties {
     "--z": String(100 - index),
   } as CSSProperties;
 }
-
-const smooth = (f: number) => f * f * (3 - 2 * f);
 
 /**
  * Sur mobile : les cartes sont empilées, la première au premier plan ; au défilement
@@ -42,9 +41,7 @@ export function StepsStack({ items }: { items: readonly Step[] }) {
       const top = parseFloat(getComputedStyle(s).top) || 0;
       const travel = o.offsetHeight - s.offsetHeight;
       const p = travel > 0 ? (top - o.getBoundingClientRect().top) / travel : 0;
-      const u = Math.min(1, Math.max(0, p)) * (items.length - 1);
-      const k = Math.min(items.length - 2, Math.floor(u));
-      const t = k + smooth(u - k);
+      const t = Math.min(1, Math.max(0, p)) * (items.length - 1);
       Array.from(l.children).forEach((child, i) => {
         const vars = cardVars(i, t) as Record<string, string>;
         for (const name of Object.keys(vars)) {

@@ -166,10 +166,6 @@ export function Analyzing() {
           ? "Un peu plus long que d’habitude : le site est volumineux ou le modèle IA très sollicité. Votre analyse continue."
           : "Comptez en général 20 à 40 secondes."}
       </p>
-      <p className="mt-3 max-w-xs text-caption leading-relaxed text-subtle">
-        Vous allez obtenir : un score sur 100, des constats priorisés avec preuves et un plan
-        d’action. Gardez cet onglet ouvert.
-      </p>
 
       {/* Annuler : bien visible, large sur mobile */}
       <div className="mt-auto w-full max-w-xs pt-8 sm:mt-8 sm:pt-0">

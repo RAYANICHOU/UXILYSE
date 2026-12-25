@@ -1220,7 +1220,7 @@ textarea:user-invalid {
 }
 @media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
   .steps-stack {
-    height: 165svh;
+    height: 260svh;
   }
   .steps-stack-sticky {
     position: sticky;
@@ -1228,7 +1228,7 @@ textarea:user-invalid {
   }
   .steps-stack-list {
     gap: 0;
-    padding-bottom: 2rem;
+    padding-bottom: 3.75rem;
   }
   .steps-stack-list > .landing-glass-step {
     grid-area: 1 / 1;
