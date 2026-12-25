@@ -216,6 +216,10 @@
   animation: lumen-rise var(--motion-slow) var(--ease-out) 240ms both;
 }
 
+.lumen-enter-5 {
+  animation: lumen-rise var(--motion-slow) var(--ease-out) 360ms both;
+}
+
 .landing-search-sheen {
   position: relative;
   isolation: isolate;
@@ -830,6 +834,7 @@
   .lumen-enter-2,
   .lumen-enter-3,
   .lumen-enter-4,
+  .lumen-enter-5,
   .landing-search-sheen::before,
   .landing-grid-background::before {
     animation: none;

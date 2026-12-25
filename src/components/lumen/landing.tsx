@@ -197,7 +197,7 @@ export function Landing() {
         }}
       />
       <main className="mx-auto flex w-full max-w-3xl flex-col items-center px-5 pb-16 sm:px-5 sm:pb-20">
-        <h1 className="lumen-enter-2 mt-4 w-full max-w-xl text-center text-display font-medium leading-tight tracking-tight text-ink">
+        <h1 className="lumen-enter-2 mt-12 sm:mt-4 w-full max-w-xl text-center text-display font-medium leading-tight tracking-tight text-ink">
           Auditez le design de <br className="sm:hidden" />
           <span className="max-sm:whitespace-nowrap">
             votre <RotatingWord />
@@ -256,7 +256,7 @@ export function Landing() {
           </div>
         </form>
 
-        <div className="mt-10 flex w-full max-w-xl flex-wrap items-center justify-center gap-x-2 gap-y-3 sm:mt-12">
+        <div className="lumen-enter-5 mt-12 flex w-full max-w-xl flex-wrap items-center justify-center gap-x-2 gap-y-3">
           <p className="mb-0.5 w-full text-center text-caption text-subtle">
             Essayer avec un exemple
           </p>
@@ -277,10 +277,7 @@ export function Landing() {
         </div>
 
         {recents.length > 0 ? (
-          <section
-            className="mt-16 w-full max-w-xl sm:mt-20"
-            aria-labelledby="recent-audits-heading"
-          >
+          <section className="mt-20 w-full max-w-xl" aria-labelledby="recent-audits-heading">
             <h2
               id="recent-audits-heading"
               className="text-caption font-medium tracking-wide text-subtle uppercase"
@@ -328,7 +325,7 @@ export function Landing() {
 
         <section
           id="fonctionnement"
-          className="mt-12 w-full max-w-xl sm:mt-20"
+          className="mt-20 w-full max-w-xl"
           aria-labelledby="how-it-works-heading"
         >
           <h2
