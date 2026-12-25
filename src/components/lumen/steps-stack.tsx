@@ -39,13 +39,17 @@ export function StepsStack({ items }: { items: readonly Step[] }) {
         {items.map((item) => (
           <div
             key={item.step}
-            className="landing-glass-step w-[82%] shrink-0 snap-start text-center sm:w-auto"
+            className="landing-glass-step w-[78%] shrink-0 snap-start !p-4 text-left sm:w-auto sm:!p-5 sm:text-center"
           >
-            <p className="mx-auto grid size-9 place-items-center rounded-full bg-wash text-caption font-medium tabular-nums text-muted">
-              {item.step}
-            </p>
-            <h3 className="mt-4 text-title font-medium tracking-tight text-ink">{item.title}</h3>
-            <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-muted">{item.body}</p>
+            <div className="flex items-center gap-3 sm:flex-col sm:gap-0">
+              <p className="grid size-8 shrink-0 place-items-center rounded-full bg-wash text-caption font-medium tabular-nums text-muted">
+                {item.step}
+              </p>
+              <h3 className="text-title font-medium tracking-tight text-ink sm:mt-4">
+                {item.title}
+              </h3>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-muted sm:mt-1.5">{item.body}</p>
           </div>
         ))}
       </div>

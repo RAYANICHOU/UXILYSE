@@ -255,10 +255,8 @@ export function Landing() {
           </div>
         </form>
 
-        <div className="mt-10 flex w-full max-w-xl flex-wrap items-center justify-center gap-x-2 gap-y-3">
-          <p className="mb-1 w-full text-center text-caption text-subtle">
-            Essai rapide · un clic lance l’audit
-          </p>
+        <div className="mt-8 flex w-full max-w-xl flex-wrap items-center justify-center gap-x-2 gap-y-2.5">
+          <p className="mb-1 w-full text-center text-caption text-subtle">Ou essayez avec</p>
           {SAMPLES.map((sample) => (
             <button
               key={sample.url}
@@ -268,7 +266,7 @@ export function Landing() {
                 void submit(sample.url);
               }}
               disabled={!ready || images.length > 0}
-              className="h-11 rounded-pill bg-surface px-5 text-sm text-ink shadow-border transition-[background-color,transform] duration-150 hover:bg-wash active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40"
+              className="h-10 rounded-pill bg-surface px-4 text-sm text-ink shadow-border transition-[background-color,transform] duration-150 hover:bg-wash active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-40"
             >
               {sample.label}
             </button>
@@ -327,12 +325,12 @@ export function Landing() {
 
         <section
           id="fonctionnement"
-          className="mt-14 w-full max-w-xl sm:mt-20"
+          className="mt-12 w-full max-w-xl sm:mt-20"
           aria-labelledby="how-it-works-heading"
         >
           <h2
             id="how-it-works-heading"
-            className="mb-8 text-center text-caption font-medium tracking-wide text-subtle uppercase"
+            className="mb-5 text-center text-caption font-medium tracking-wide text-subtle uppercase sm:mb-8"
           >
             Comment fonctionne l’audit
           </h2>
@@ -341,17 +339,17 @@ export function Landing() {
               {
                 step: "01",
                 title: "Observer",
-                body: "Le site ou vos captures sont analysés avec un regard neuf.",
+                body: "Votre site ou vos captures, vus d’un œil neuf.",
               },
               {
                 step: "02",
                 title: "Évaluer",
-                body: "Clarté, hiérarchie, guidage et confiance : les points clés de l’expérience.",
+                body: "Clarté, hiérarchie, guidage et confiance.",
               },
               {
                 step: "03",
                 title: "Agir",
-                body: "Un score sur 100, des constats priorisés et des actions concrètes.",
+                body: "Un score sur 100 et des actions concrètes.",
               },
             ]}
           />
