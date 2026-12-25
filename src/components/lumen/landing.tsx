@@ -255,7 +255,7 @@ export function Landing() {
           </div>
         </form>
 
-        <div className="mt-8 flex w-full max-w-xl flex-wrap items-center justify-center gap-x-2 gap-y-2.5">
+        <div className="mt-14 flex w-full max-w-xl flex-wrap items-center justify-center gap-x-2 gap-y-3 sm:mt-16">
           <p className="mb-1 w-full text-center text-caption text-subtle">Ou essayez avec</p>
           {SAMPLES.map((sample) => (
             <button
