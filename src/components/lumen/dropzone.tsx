@@ -142,42 +142,33 @@ export function Dropzone() {
           </button>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          onDragEnter={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          disabled={busy}
-          className={cn(
-            "flex min-h-11 w-full items-center justify-center gap-2 rounded-pill border border-dashed px-4 text-sm transition-[background-color,border-color,color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-            dragging
-              ? "border-accent/60 bg-accent/10 text-accent"
-              : pageDrag
-                ? "border-accent/35 text-accent"
-                : "border-transparent text-ink",
-          )}
-        >
-          <ImagePlus className="size-4" strokeWidth={1.7} />
-          {busy ? (
-            "Préparation…"
-          ) : (
-            <>
-              <span className="sm:hidden">
-                <span className="dropzone-link">ou ajoutez des captures d’écran</span>
-              </span>
-              <span className="hidden sm:inline">
-                <span className="dropzone-link">ou déposez des captures d'écran</span>
-              </span>
-            </>
-          )}
-        </button>
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            onDragEnter={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            disabled={busy}
+            className={cn(
+              "inline-flex h-11 items-center justify-center gap-2 rounded-pill border px-4 text-sm text-ink transition-[background-color,border-color,color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-10",
+              dragging
+                ? "border-dashed border-accent/70 bg-accent/10 text-accent"
+                : pageDrag
+                  ? "border-dashed border-accent/45"
+                  : "border-ink/25",
+            )}
+          >
+            <ImagePlus className="size-4 text-accent" strokeWidth={1.7} />
+            {busy ? "Préparation…" : "Ajouter des captures d’écran"}
+          </button>
+        </div>
       )}
     </div>
   );
