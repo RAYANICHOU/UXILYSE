@@ -1,9 +1,10 @@
 /**
- * Règle de défilement : remplace la barre native (ordinateur uniquement) par une graduation fine
+ * Règle de défilement : remplace la barre native par une graduation fine
  * le long du bord droit, avec un repère bleu et le pourcentage lu en filigrane.
  * Au survol ou au maintien, les graduations proches du curseur s'agrandissent et s'écartent
  * légèrement (effet de loupe). Un clic ou un glissé sur la règle fait défiler la page.
- * Sur téléphone et tablette, la barre native (déjà discrète) est conservée.
+ * Sur écran tactile : version très discrète (graduations majeures seulement), visible pendant
+ * le défilement, puis elle s'efface ; elle ne capte aucun geste.
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 
@@ -158,6 +159,7 @@ export function ScrollRuler() {
                 tickRefs.current[index] = node;
               }}
               className="scroll-ruler-tick"
+              data-major={index % MAJOR_EVERY === 0 ? "" : undefined}
               style={{ top: index * TICK_GAP, width: baseWidth(index) }}
             />
           ))}

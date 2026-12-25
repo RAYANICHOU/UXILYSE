@@ -1334,18 +1334,16 @@ textarea:user-invalid {
   color: var(--color-ink);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .scroll-ruler[data-visible="true"] {
-    display: block;
-  }
+.scroll-ruler[data-visible="true"] {
+  display: block;
+}
 
-  html.has-scroll-ruler {
-    scrollbar-width: none;
-  }
+html.has-scroll-ruler {
+  scrollbar-width: none;
+}
 
-  html.has-scroll-ruler::-webkit-scrollbar {
-    display: none;
-  }
+html.has-scroll-ruler::-webkit-scrollbar {
+  display: none;
 }
 
 .scroll-ruler-track {
@@ -1427,6 +1425,47 @@ textarea:user-invalid {
 .scroll-ruler[data-dragging="true"] .scroll-ruler-label {
   font-size: 11px;
   transform: translateY(-50%) translateX(-2px) scale(1.08);
+}
+
+/* Écran tactile : trait fin, graduations majeures seulement, visible pendant le défilement. */
+@media (hover: none), (pointer: coarse) {
+  .scroll-ruler {
+    width: 18px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s var(--ease-out);
+  }
+
+  .scroll-ruler[data-active="true"] {
+    opacity: 1;
+  }
+
+  .scroll-ruler-track {
+    inset-block: calc(env(safe-area-inset-top) + 88px) calc(env(safe-area-inset-bottom) + 32px);
+    right: 4px;
+    width: 10px;
+  }
+
+  .scroll-ruler-tick:not([data-major]) {
+    display: none;
+  }
+
+  .scroll-ruler-tick {
+    width: 9px !important;
+  }
+
+  .scroll-ruler[data-active="true"] .scroll-ruler-ticks {
+    opacity: 0.3;
+  }
+
+  .scroll-ruler-needle {
+    width: 14px;
+  }
+
+  .scroll-ruler-label {
+    right: 20px;
+    font-size: 9px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
