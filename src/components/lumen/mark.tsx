@@ -13,3 +13,43 @@ export function LumenMark({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/** Mot « Uxilyse » aux angles légèrement arrondis, pour s'accorder au trait arrondi du symbole. */
+function LumenWordmark({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 142 56"
+      role="img"
+      aria-label="Uxilyse"
+      className={className}
+      style={{ overflow: "visible" }}
+    >
+      <text
+        x="1"
+        y="42"
+        fontSize="40"
+        fontWeight="560"
+        letterSpacing="-1"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        style={{ fontFamily: "var(--font-display)" }}
+      >
+        Uxilyse
+      </text>
+    </svg>
+  );
+}
+
+/** Logo complet : symbole, filet de séparation, puis le mot. */
+export function LumenLogo({ className = "" }: { className?: string }) {
+  return (
+    <span className={`inline-flex items-center gap-2 ${className}`}>
+      <LumenMark className="size-7" />
+      <span aria-hidden="true" className="h-5 w-px rounded-full bg-line" />
+      <LumenWordmark className="h-7 w-auto" />
+    </span>
+  );
+}
