@@ -170,10 +170,10 @@ export function Dropzone() {
           ) : (
             <>
               <span className="sm:hidden">
-                ou ajoutez des <span className="dropzone-link">captures d’écran</span>
+                <span className="dropzone-link">ou ajoutez des captures d’écran</span>
               </span>
               <span className="hidden sm:inline">
-                ou déposez des <span className="dropzone-link">captures d'écran</span>
+                <span className="dropzone-link">ou déposez des captures d'écran</span>
               </span>
             </>
           )}

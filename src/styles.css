@@ -1317,10 +1317,10 @@ textarea:user-invalid {
   }
 }
 
-/* Lien discret « captures d'écran » : signale le clic sans remettre de cadre. */
+/* Ligne de dépôt soulignée en bleu accent : signale le clic sans remettre de cadre. */
 .dropzone-link {
   text-decoration: underline;
-  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-decoration-color: var(--color-accent);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.28em;
 }
