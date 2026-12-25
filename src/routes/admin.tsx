@@ -15,15 +15,18 @@ import {
   ExternalLink,
   FileSearch,
   Inbox,
+  Layers,
   ListChecks,
   LogOut,
   Mail,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  Undo2,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
@@ -37,6 +40,9 @@ import {
   getAdminSettings,
   getAdminStatus,
   deleteAdminAudits,
+  deleteAdminAuditGroup,
+  getAdminAuditGroups,
+  resetAdminKpis,
   getAdminMessageReplies,
   loginAdmin,
   logoutAdmin,
@@ -60,6 +66,20 @@ export const Route = createFileRoute("/admin")({ component: AdminPage });
 type AdminStatus = { configured: boolean; authenticated: boolean };
 type AdminItem = AdminAuditItem | AdminMessageItem;
 type AdminSection = "audits" | "messages" | "stats" | "settings";
+type AuditGroup = "failed" | "succeeded" | "older7" | "filtered";
+type ConfirmRequest = {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+};
+
+const AUDIT_GROUP_LABELS: Record<AuditGroup, string> = {
+  failed: "Audits échoués",
+  succeeded: "Audits réussis",
+  older7: "Plus de 7 jours",
+  filtered: "Tous les résultats du filtre",
+};
 
 /** Sections qui ne sont pas une liste paginée (pas de filtres ni d'actualisation). */
 function isPanelSection(section: AdminSection) {
@@ -153,6 +173,14 @@ function AdminPage() {
   const [selected, setSelected] = useState<AdminItem | null>(null);
   const [selectedAuditIds, setSelectedAuditIds] = useState<string[]>([]);
   const [selectionMode, setSelectionMode] = useState(false);
+  const [groupSelection, setGroupSelection] = useState<{
+    group: AuditGroup;
+    label: string;
+    count: number;
+  } | null>(null);
+  const [groupCounts, setGroupCounts] = useState<Record<AuditGroup, number> | null>(null);
+  const [groupMenuOpen, setGroupMenuOpen] = useState(false);
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -228,6 +256,128 @@ function AdminPage() {
   function exitSelection() {
     setSelectionMode(false);
     setSelectedAuditIds([]);
+    setGroupSelection(null);
+    setGroupMenuOpen(false);
+  }
+
+  async function toggleGroupMenu() {
+    if (groupMenuOpen) {
+      setGroupMenuOpen(false);
+      return;
+    }
+    setGroupMenuOpen(true);
+    try {
+      setGroupCounts(
+        await getAdminAuditGroups({
+          data: { search: filters.search, auditStatus: filters.auditStatus },
+        }),
+      );
+    } catch (groupError) {
+      setGroupMenuOpen(false);
+      setError(
+        groupError instanceof Error ? groupError.message : "Impossible de charger les groupes.",
+      );
+    }
+  }
+
+  function pickGroup(group: AuditGroup) {
+    const count = groupCounts?.[group] ?? 0;
+    if (count === 0) return;
+    setSelectedAuditIds([]);
+    setGroupSelection({ group, label: AUDIT_GROUP_LABELS[group], count });
+    setGroupMenuOpen(false);
+  }
+
+  async function refreshAfterDelete(message: string) {
+    exitSelection();
+    setSelected(null);
+    setOffset(0);
+    setNotice(message);
+    try {
+      setDashboard(await getAdminDashboard({ data: { section: "audits", offset: 0, ...filters } }));
+    } catch (refreshError) {
+      setError(
+        `Suppression effectuée, mais impossible d’actualiser la liste : ${
+          refreshError instanceof Error ? refreshError.message : "erreur inconnue"
+        }`,
+      );
+    }
+  }
+
+  async function deleteGroup() {
+    if (!groupSelection) return;
+    setLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      const { deletedCount } = await deleteAdminAuditGroup({
+        data: {
+          group: groupSelection.group,
+          search: filters.search,
+          auditStatus: filters.auditStatus,
+        },
+      });
+      await refreshAfterDelete(
+        deletedCount
+          ? `${deletedCount} audit${deletedCount === 1 ? "" : "s"} supprimé${deletedCount === 1 ? "" : "s"}.`
+          : "Ce groupe était déjà vide.",
+      );
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error ? deleteError.message : "Impossible de supprimer ce groupe.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function requestDelete() {
+    if (groupSelection) {
+      const { count, label } = groupSelection;
+      setConfirmRequest({
+        title: `Supprimer ${count} audit${count === 1 ? "" : "s"} ?`,
+        description: `Groupe « ${label} ». Les audits seront effacés définitivement, sans possibilité de les récupérer.`,
+        confirmLabel: `Supprimer ${count}`,
+        onConfirm: () => void deleteGroup(),
+      });
+      return;
+    }
+    const count = selectedAuditIds.length;
+    if (count === 0) return;
+    setConfirmRequest({
+      title: `Supprimer ${count} audit${count === 1 ? "" : "s"} ?`,
+      description: "Seuls les audits cochés seront supprimés. Cette action est irréversible.",
+      confirmLabel: `Supprimer ${count}`,
+      onConfirm: () => void deleteSelectedAudits(),
+    });
+  }
+
+  async function updateKpiBaseline(reset: boolean) {
+    setLoading(true);
+    setError("");
+    try {
+      await resetAdminKpis({ data: { reset } });
+      setDashboard(
+        await getAdminDashboard({
+          data: {
+            section: dashboard?.section ?? "audits",
+            offset: dashboard?.offset ?? 0,
+            ...filters,
+          },
+        }),
+      );
+      setNotice(
+        reset
+          ? "Compteurs remis à zéro. Vos audits sont conservés."
+          : "Compteurs rétablis sur toute la période.",
+      );
+    } catch (resetError) {
+      setError(
+        resetError instanceof Error ? resetError.message : "Impossible de modifier les compteurs.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function loadFunnel() {
@@ -488,11 +638,6 @@ function AdminPage() {
     const ids = [...selectedAuditIds];
     if (ids.length === 0) return;
 
-    const confirmed = window.confirm(
-      `Supprimer définitivement ${ids.length} audit${ids.length === 1 ? "" : "s"} sélectionné${ids.length === 1 ? "" : "s"} ?\n\nSeuls les audits cochés seront supprimés. Cette action est irréversible.`,
-    );
-    if (!confirmed) return;
-
     setLoading(true);
     setError("");
     setNotice("");
@@ -708,9 +853,33 @@ function AdminPage() {
           </div>
         ) : (
           <>
+            <div className="mb-3 flex items-center justify-between gap-3 text-caption text-muted">
+              <span className="min-w-0 truncate">
+                {dashboard?.kpiResetAt
+                  ? `Compteurs remis à zéro le ${formatDate(dashboard.kpiResetAt)}`
+                  : `Compteurs sur ${AUDIT_RETENTION_DAYS} jours`}
+              </span>
+              <button
+                type="button"
+                disabled={loading || !dashboard}
+                onClick={() => void updateKpiBaseline(!dashboard?.kpiResetAt)}
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-pill px-3 font-medium text-muted transition-colors active:scale-95 disabled:opacity-40 [@media(hover:hover)]:hover:bg-wash [@media(hover:hover)]:hover:text-ink"
+              >
+                {dashboard?.kpiResetAt ? (
+                  <Undo2 className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                )}
+                {dashboard?.kpiResetAt ? "Rétablir" : "Remettre à zéro"}
+              </button>
+            </div>
             <div className="-mx-4 mb-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:mb-7 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-6 [&::-webkit-scrollbar]:hidden">
               <StatCard
-                label={`Audits · ${AUDIT_RETENTION_DAYS} j`}
+                label={
+                  dashboard?.kpiResetAt
+                    ? "Audits · depuis la remise à zéro"
+                    : `Audits · ${AUDIT_RETENTION_DAYS} j`
+                }
                 value={dashboard?.counts.audits}
                 icon={Activity}
               />
@@ -1275,13 +1444,14 @@ function AdminPage() {
                                     : false
                               }
                               disabled={loading || visibleAuditIds.length === 0}
-                              onClick={() =>
+                              onClick={() => {
+                                setGroupSelection(null);
                                 setSelectedAuditIds((current) =>
                                   allVisibleAuditsSelected
                                     ? current.filter((id) => !visibleAuditIds.includes(id))
                                     : [...new Set([...current, ...visibleAuditIds])],
-                                )
-                              }
+                                );
+                              }}
                               className="flex min-h-11 min-w-0 items-center gap-3 rounded-pill pr-3 text-sm font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
                             >
                               <SelectMark
@@ -1294,14 +1464,79 @@ function AdminPage() {
                                 }
                               />
                               <span className="truncate">
-                                {selectedAuditIds.length
-                                  ? `${selectedAuditIds.length} sélectionné${selectedAuditIds.length === 1 ? "" : "s"}`
-                                  : "Tout sélectionner"}
+                                {groupSelection
+                                  ? `${groupSelection.count} dans « ${groupSelection.label} »`
+                                  : selectedAuditIds.length
+                                    ? `${selectedAuditIds.length} sélectionné${selectedAuditIds.length === 1 ? "" : "s"}`
+                                    : "Tout sélectionner"}
                               </span>
                             </button>
-                            <Button type="button" variant="ghost" size="sm" onClick={exitSelection}>
-                              Terminé
-                            </Button>
+                            <div className="relative flex items-center gap-1">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-haspopup="menu"
+                                aria-expanded={groupMenuOpen}
+                                disabled={loading}
+                                onClick={() => void toggleGroupMenu()}
+                              >
+                                <Layers className="size-4" />
+                                Groupes
+                                <ChevronDown
+                                  className={`size-3.5 transition-transform ${groupMenuOpen ? "rotate-180" : ""}`}
+                                />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={exitSelection}
+                              >
+                                Terminé
+                              </Button>
+                              {groupMenuOpen ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    aria-label="Fermer le menu"
+                                    tabIndex={-1}
+                                    className="fixed inset-0 z-10 cursor-default"
+                                    onClick={() => setGroupMenuOpen(false)}
+                                  />
+                                  <div
+                                    role="menu"
+                                    className="pop-in absolute right-0 top-full z-20 mt-2 w-64 origin-top-right overflow-hidden rounded-2xl border border-line bg-surface p-1.5 shadow-[var(--shadow-soft)]"
+                                  >
+                                    <p className="px-3 pb-1 pt-2 text-caption text-subtle">
+                                      Sélectionner un groupe
+                                    </p>
+                                    {(Object.keys(AUDIT_GROUP_LABELS) as AuditGroup[]).map(
+                                      (group) => {
+                                        const count = groupCounts?.[group];
+                                        return (
+                                          <button
+                                            key={group}
+                                            type="button"
+                                            role="menuitem"
+                                            disabled={!count}
+                                            onClick={() => pickGroup(group)}
+                                            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-sm text-ink transition-colors disabled:opacity-40 [@media(hover:hover)]:hover:bg-wash"
+                                          >
+                                            <span className="truncate">
+                                              {AUDIT_GROUP_LABELS[group]}
+                                            </span>
+                                            <span className="shrink-0 tabular-nums text-muted">
+                                              {count ?? "…"}
+                                            </span>
+                                          </button>
+                                        );
+                                      },
+                                    )}
+                                  </div>
+                                </>
+                              ) : null}
+                            </div>
                           </>
                         ) : (
                           <>
@@ -1332,9 +1567,11 @@ function AdminPage() {
                       selectionMode={selectionMode}
                       onLongPress={(id) => {
                         setSelectionMode(true);
+                        setGroupSelection(null);
                         setSelectedAuditIds([id]);
                       }}
                       onToggleAudit={(id, checked) => {
+                        setGroupSelection(null);
                         setSelectedAuditIds((current) =>
                           checked
                             ? [...current, id]
@@ -1428,20 +1665,22 @@ function AdminPage() {
         )}
       </section>
 
-      {status?.authenticated && selectionMode && selectedAuditIds.length > 0 ? (
+      {status?.authenticated && selectionMode && (selectedAuditIds.length > 0 || groupSelection) ? (
         <div
           role="region"
           aria-label="Actions sur la sélection"
           className="rise-in fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-pill bg-ink py-2 pl-5 pr-2 text-bg shadow-[var(--shadow-soft)] sm:bottom-6"
         >
-          <span className="text-sm font-medium tabular-nums">
-            {selectedAuditIds.length} sélectionné{selectedAuditIds.length === 1 ? "" : "s"}
+          <span className="min-w-0 truncate text-sm font-medium tabular-nums">
+            {groupSelection
+              ? `${groupSelection.count} · ${groupSelection.label}`
+              : `${selectedAuditIds.length} sélectionné${selectedAuditIds.length === 1 ? "" : "s"}`}
           </span>
           <Button
             type="button"
             size="sm"
             disabled={loading}
-            onClick={() => void deleteSelectedAudits()}
+            onClick={requestDelete}
             className="bg-critical text-white"
           >
             <Trash2 className="size-4" />
@@ -1449,6 +1688,8 @@ function AdminPage() {
           </Button>
         </div>
       ) : null}
+
+      <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
 
       {status?.authenticated ? (
         <nav
@@ -1507,6 +1748,69 @@ function AdminPage() {
         </nav>
       ) : null}
     </main>
+  );
+}
+
+function ConfirmDialog({
+  request,
+  onClose,
+}: {
+  request: ConfirmRequest | null;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!request) return;
+    dialogRef.current?.querySelector("button")?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [request, onClose]);
+
+  if (!request) return null;
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center"
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        aria-describedby="confirm-desc"
+        onClick={(event) => event.stopPropagation()}
+        className="pop-in w-full max-w-sm rounded-3xl bg-bg p-6 shadow-[var(--shadow-soft)]"
+      >
+        <span className="grid size-11 place-items-center rounded-full bg-critical/10 text-critical">
+          <Trash2 className="size-5" aria-hidden="true" />
+        </span>
+        <h2 id="confirm-title" className="mt-4 text-title font-medium tracking-tight text-ink">
+          {request.title}
+        </h2>
+        <p id="confirm-desc" className="mt-2 text-sm leading-relaxed text-muted">
+          {request.description}
+        </p>
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button
+            type="button"
+            className="bg-critical text-white"
+            onClick={() => {
+              onClose();
+              request.onConfirm();
+            }}
+          >
+            {request.confirmLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 

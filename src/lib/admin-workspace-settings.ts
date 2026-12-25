@@ -12,6 +12,30 @@ export async function getContactFormEnabled(query: AdminWorkspaceSettingsQuery):
   return settings?.contact_form_enabled ?? false;
 }
 
+/** Date de la dernière remise à zéro des compteurs (null : jamais, tout est compté). */
+export async function getKpiResetAt(query: AdminWorkspaceSettingsQuery): Promise<string | null> {
+  const [row] = await query<{ kpi_reset_at: string | null }>(
+    `select kpi_reset_at::text from admin_workspace_settings where id = 'default'`,
+  );
+  return row?.kpi_reset_at ?? null;
+}
+
+export async function setKpiResetAt(
+  query: AdminWorkspaceSettingsQuery,
+  reset: boolean,
+): Promise<string | null> {
+  const [row] = await query<{ kpi_reset_at: string | null }>(
+    `insert into admin_workspace_settings (id, contact_form_enabled, kpi_reset_at)
+     values ('default', false, case when $1::boolean then current_timestamp end)
+     on conflict (id) do update
+       set kpi_reset_at = case when $1::boolean then current_timestamp end,
+           updated_at = current_timestamp
+     returning kpi_reset_at::text`,
+    [reset],
+  );
+  return row?.kpi_reset_at ?? null;
+}
+
 export async function setContactFormEnabled(
   query: AdminWorkspaceSettingsQuery,
   enabled: boolean,

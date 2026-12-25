@@ -2,7 +2,12 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { isAdminConfigValid } from "@/lib/admin-config";
 import { AUDIT_RETENTION_DAYS, deleteAuditsByIds } from "@/lib/admin-audit-maintenance";
-import { getContactFormEnabled, setContactFormEnabled } from "@/lib/admin-workspace-settings";
+import {
+  getContactFormEnabled,
+  getKpiResetAt,
+  setContactFormEnabled,
+  setKpiResetAt,
+} from "@/lib/admin-workspace-settings";
 import { dbSource, getSql } from "@/lib/db";
 import type { AuditReport, SiteAudit } from "@/lib/audit-types";
 import { FUNNEL_STEPS } from "@/lib/analytics-events";
@@ -139,6 +144,8 @@ export type AdminDashboardData = {
   pageSize: number;
   totalItems: number;
   items: AdminAuditItem[] | AdminMessageItem[];
+  /** Date de remise à zéro des compteurs d'audits (null : jamais). */
+  kpiResetAt: string | null;
 };
 
 export type AdminSettingsData = {
@@ -400,6 +407,99 @@ export const deleteAdminAudits = createServerFn({ method: "POST" })
     return { deletedIds: deletedAudits.map((audit) => audit.id) };
   });
 
+export const resetAdminKpis = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.object({ reset: z.boolean() }).parse(input))
+  .handler(async ({ data }) => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const sql = await getSql();
+    return { kpiResetAt: await setKpiResetAt(sql.query, data.reset) };
+  });
+
+const AuditGroupSchema = z.object({
+  group: z.enum(["failed", "succeeded", "older7", "filtered"]),
+  search: z.string().trim().max(120).default(""),
+  auditStatus: z.enum(["all", "pending", "succeeded", "failed"]).default("all"),
+});
+
+/** Nombre d'audits dans chaque groupe de sélection rapide (selon les filtres affichés). */
+export const getAdminAuditGroups = createServerFn({ method: "GET" })
+  .validator((input: unknown) => AuditGroupSchema.omit({ group: true }).parse(input))
+  .handler(async ({ data }) => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const sql = await getSql();
+    const search = data.search.toLocaleLowerCase("fr-FR");
+    const [row] = await sql<{
+      failed: number;
+      succeeded: number;
+      older7: number;
+      filtered: number;
+    }>`
+      select
+        count(*) filter (where status = 'failed')::int as failed,
+        count(*) filter (where status = 'succeeded')::int as succeeded,
+        count(*) filter (where created_at < now() - interval '7 days')::int as older7,
+        count(*) filter (
+          where (${data.auditStatus}::text = 'all' or status = ${data.auditStatus}::text)
+            and (
+              ${search}::text = ''
+              or position(${search} in lower(coalesce(product_name, ''))) > 0
+              or position(${search} in lower(coalesce(url, ''))) > 0
+              or position(${search} in lower(coalesce(error_kind, ''))) > 0
+              or position(${search} in lower(coalesce(id, ''))) > 0
+            )
+        )::int as filtered
+      from audit_requests
+    `;
+    return {
+      failed: row?.failed ?? 0,
+      succeeded: row?.succeeded ?? 0,
+      older7: row?.older7 ?? 0,
+      filtered: row?.filtered ?? 0,
+    };
+  });
+
+/** Supprime tout un groupe d'audits (échoués, réussis, anciens, ou tout le filtre en cours). */
+export const deleteAdminAuditGroup = createServerFn({ method: "POST" })
+  .validator((input: unknown) => AuditGroupSchema.parse(input))
+  .handler(async ({ data }) => {
+    await assertSameSite();
+    if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const sql = await getSql();
+    const search = data.search.toLocaleLowerCase("fr-FR");
+    const deleted =
+      data.group === "failed"
+        ? await sql<{ id: string }>`delete from audit_requests where status = 'failed' returning id`
+        : data.group === "succeeded"
+          ? await sql<{
+              id: string;
+            }>`delete from audit_requests where status = 'succeeded' returning id`
+          : data.group === "older7"
+            ? await sql<{ id: string }>`
+                delete from audit_requests where created_at < now() - interval '7 days' returning id
+              `
+            : await sql<{ id: string }>`
+                delete from audit_requests
+                where (${data.auditStatus}::text = 'all' or status = ${data.auditStatus}::text)
+                  and (
+                    ${search}::text = ''
+                    or position(${search} in lower(coalesce(product_name, ''))) > 0
+                    or position(${search} in lower(coalesce(url, ''))) > 0
+                    or position(${search} in lower(coalesce(error_kind, ''))) > 0
+                    or position(${search} in lower(coalesce(id, ''))) > 0
+                  )
+                returning id
+              `;
+    return { deletedCount: deleted.length };
+  });
+
 export const updateAdminLead = createServerFn({ method: "POST" })
   .validator((input: unknown) => UpdateAdminLeadSchema.parse(input))
   .handler(async ({ data }) => {
@@ -651,10 +751,10 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       unread_messages: number;
     }>`
       select
-        (select count(*)::int from audit_requests) as audits,
-        (select count(*)::int from audit_requests where status = 'succeeded') as successful_audits,
-        (select count(*)::int from audit_requests where status = 'pending') as pending_audits,
-        (select count(*)::int from audit_requests where status = 'failed') as failed_audits,
+        (select count(*)::int from audit_requests where created_at >= coalesce((select kpi_reset_at from admin_workspace_settings where id = 'default'), '-infinity'::timestamptz)) as audits,
+        (select count(*)::int from audit_requests where status = 'succeeded' and created_at >= coalesce((select kpi_reset_at from admin_workspace_settings where id = 'default'), '-infinity'::timestamptz)) as successful_audits,
+        (select count(*)::int from audit_requests where status = 'pending' and created_at >= coalesce((select kpi_reset_at from admin_workspace_settings where id = 'default'), '-infinity'::timestamptz)) as pending_audits,
+        (select count(*)::int from audit_requests where status = 'failed' and created_at >= coalesce((select kpi_reset_at from admin_workspace_settings where id = 'default'), '-infinity'::timestamptz)) as failed_audits,
         (
           (select count(*) from contact_requests) +
           (select count(*) from designer_contact_requests)
@@ -716,6 +816,7 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
           messages: counts?.messages ?? 0,
           unreadMessages: counts?.unread_messages ?? 0,
         },
+        kpiResetAt: await getKpiResetAt(sql.query),
         section: data.section,
         offset: data.offset,
         pageSize: PAGE_SIZE,
@@ -806,6 +907,7 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         messages: counts?.messages ?? 0,
         unreadMessages: counts?.unread_messages ?? 0,
       },
+      kpiResetAt: await getKpiResetAt(sql.query),
       section: data.section,
       offset: data.offset,
       pageSize: PAGE_SIZE,
