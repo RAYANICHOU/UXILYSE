@@ -54,7 +54,9 @@ function AccountPage() {
 function AuthForm() {
   return (
     <section className="lumen-enter">
-      <p className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">Mon compte</p>
+      <p className="text-xs font-medium uppercase tracking-[0.14em] text-subtle">
+        Connexion ou inscription
+      </p>
       <h1 className="mt-2 text-display font-medium tracking-tight text-ink">
         Retrouvez vos audits
       </h1>
@@ -62,7 +64,7 @@ function AuthForm() {
         Vos audits sont conservés dans votre historique, sans limite de 30 jours, et vous suivez
         l’évolution du score d’un même site.
       </p>
-      <div className="mt-7 rounded-2xl border border-line/70 bg-surface p-5 shadow-border sm:p-6">
+      <div className="mt-7 rounded-2xl border border-line/70 bg-surface p-6 shadow-border sm:p-9">
         <AuthPanel returnTo="/compte" />
       </div>
     </section>

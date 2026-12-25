@@ -14,6 +14,8 @@ export const RATE_LIMITS = {
   accountAuth: { scope: "account-auth", limit: 10, windowSeconds: 15 * 60 },
   track: { scope: "track", limit: 150, windowSeconds: 10 * 60 },
   emailReport: { scope: "email-report", limit: 5, windowSeconds: 60 * 60 },
+  accountCheck: { scope: "account-check", limit: 20, windowSeconds: 15 * 60 },
+  emailCode: { scope: "email-code", limit: 5, windowSeconds: 15 * 60 },
   share: { scope: "share", limit: 30, windowSeconds: 60 * 60 },
 } as const;
 

@@ -2,13 +2,20 @@
  * Connexion rapide (Google, Facebook) et par e-mail, réutilisée sur /compte et dans la fenêtre
  * qui s'ouvre au deuxième audit. Les boutons sociaux n'apparaissent que si le serveur les a configurés.
  */
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccountStore, type AccountUser } from "@/lib/account-store";
-import { getAuthProviders, loginAccount, registerAccount } from "@/lib/accounts";
+import {
+  checkAccountEmail,
+  getAuthProviders,
+  loginAccount,
+  registerAccount,
+  requestLoginCode,
+  verifyLoginCode,
+} from "@/lib/accounts";
 import { claimLocalAudits } from "@/lib/claim-local";
 import { useAuditStore } from "@/lib/audit-store";
 import { haptic } from "@/lib/haptic";
@@ -60,13 +67,15 @@ export function AuthPanel({
 }) {
   const setUser = useAccountStore((s) => s.setUser);
   const hydrate = useAuditStore((s) => s.hydrate);
+  const [step, setStep] = useState<"email" | "password" | "code">("email");
   const [mode, setMode] = useState<"login" | "register">("register");
-  const [name, setName] = useState("");
+  const [socialOnly, setSocialOnly] = useState<"google" | "facebook" | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [providers, setProviders] = useState({ google: false, facebook: false });
+  const [providers, setProviders] = useState({ google: false, facebook: false, emailCode: false });
 
   useEffect(() => {
     hydrate();
@@ -75,6 +84,77 @@ export function AuthPanel({
       .catch(() => {});
   }, [hydrate]);
 
+  /** Étape 1 : l'e-mail dit s'il faut se connecter ou créer un compte. */
+  async function submitEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await checkAccountEmail({ data: { email } });
+      setSocialOnly(result.socialOnly);
+      setMode(result.exists ? "login" : "register");
+      setPassword("");
+      setShowPassword(false);
+      if (result.socialOnly) return;
+      // Compte sans mot de passe (créé par code) : on envoie directement un code.
+      if (result.exists && !result.hasPassword && providers.emailCode) {
+        await sendCode();
+      } else {
+        setStep("password");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Action impossible. Réessayez.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function backToEmail() {
+    setStep("email");
+    setSocialOnly(null);
+    setPassword("");
+    setCode("");
+  }
+
+  /** Envoie le code par e-mail puis ouvre l'étape de saisie (appelée aussi pour « Renvoyer »). */
+  async function sendCode() {
+    await requestLoginCode({ data: { email } });
+    setCode("");
+    setStep("code");
+    toast.success("Code envoyé par e-mail");
+  }
+
+  async function resendCode() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await sendCode();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Action impossible. Réessayez.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { user } = await verifyLoginCode({ data: { email, code } });
+      await claimLocalAudits();
+      track("account_created", { method: "email_code" });
+      setUser(user);
+      haptic();
+      toast.success("Connexion réussie");
+      onSuccess?.(user);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Action impossible. Réessayez.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -82,7 +162,7 @@ export function AuthPanel({
     try {
       const { user } =
         mode === "register"
-          ? await registerAccount({ data: { name, email, password } })
+          ? await registerAccount({ data: { email, password } })
           : await loginAccount({ data: { email, password } });
       await claimLocalAudits();
       if (mode === "register") track("account_created", { method: "email" });
@@ -114,105 +194,163 @@ export function AuthPanel({
 
   return (
     <div>
+      {step === "email" ? (
+        <form onSubmit={submitEmail} className="grid gap-5">
+          <label className="grid gap-2 text-sm font-medium text-ink">
+            E-mail
+            <Input
+              type="email"
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setSocialOnly(null);
+              }}
+              autoComplete="email"
+              inputMode="email"
+              autoCapitalize="none"
+              placeholder="vous@exemple.com"
+              required
+            />
+          </label>
+          {socialOnly ? (
+            <p role="status" className="rise-in -mt-1 text-caption text-muted">
+              Ce compte a été créé avec {socialOnly === "google" ? "Google" : "Facebook"}. Utilisez
+              l'icône {socialOnly === "google" ? "Google" : "Facebook"} ci-dessous.
+            </p>
+          ) : null}
+          <Button type="submit" size="lg" loading={busy} className="w-full">
+            Continuer
+          </Button>
+        </form>
+      ) : step === "code" ? (
+        <form onSubmit={submitCode} className="rise-in grid gap-5">
+          <div className="flex items-center gap-2 rounded-2xl bg-wash py-2 pl-4 pr-2 text-sm">
+            <span className="min-w-0 flex-1 truncate text-ink">{email}</span>
+            <button
+              type="button"
+              onClick={backToEmail}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-pill px-3 text-caption font-medium text-muted transition-colors active:scale-95 [@media(hover:hover)]:hover:text-ink"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Modifier
+            </button>
+          </div>
+          <label className="grid gap-2 text-sm font-medium text-ink">
+            Code reçu par e-mail
+            <Input
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              required
+              minLength={6}
+              maxLength={6}
+              placeholder="123456"
+              className="text-center text-lg tracking-[0.4em]"
+            />
+            <span className="text-caption font-normal text-subtle">
+              Valable 10 minutes. Pensez à regarder vos courriers indésirables.
+            </span>
+          </label>
+          <Button type="submit" size="lg" loading={busy} className="w-full">
+            {busy ? "Un instant…" : "Valider"}
+          </Button>
+          <button
+            type="button"
+            onClick={() => void resendCode()}
+            className="-mb-2 min-h-11 text-center text-sm text-muted underline underline-offset-4 [@media(hover:hover)]:hover:text-ink"
+          >
+            Renvoyer le code
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={submit} className="rise-in grid gap-5">
+          <div className="flex items-center gap-2 rounded-2xl bg-wash py-2 pl-4 pr-2 text-sm">
+            <span className="min-w-0 flex-1 truncate text-ink">{email}</span>
+            <button
+              type="button"
+              onClick={backToEmail}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-pill px-3 text-caption font-medium text-muted transition-colors active:scale-95 [@media(hover:hover)]:hover:text-ink"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Modifier
+            </button>
+          </div>
+          <label className="grid gap-2 text-sm font-medium text-ink">
+            {mode === "login" ? "Mot de passe" : "Créez un mot de passe"}
+            <span className="relative block">
+              <Input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                autoFocus
+                required
+                minLength={mode === "register" ? 8 : 1}
+                maxLength={256}
+                className="pr-12"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((current) => !current)}
+                aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                aria-pressed={showPassword}
+                className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-muted transition-colors active:scale-95 [@media(hover:hover)]:hover:text-ink"
+              >
+                {showPassword ? (
+                  <EyeOff key="off" className="icon-swap size-[18px]" />
+                ) : (
+                  <Eye key="on" className="icon-swap size-[18px]" />
+                )}
+              </button>
+            </span>
+            {mode === "register" ? (
+              <span className="text-caption font-normal text-subtle">
+                Première visite : votre compte sera créé. 8 caractères minimum.
+              </span>
+            ) : null}
+          </label>
+          <Button type="submit" size="lg" loading={busy} className="w-full">
+            {busy ? "Un instant…" : mode === "login" ? "Se connecter" : "Créer mon compte"}
+          </Button>
+          {providers.emailCode ? (
+            <button
+              type="button"
+              onClick={() => void resendCode()}
+              className="-mb-2 min-h-11 text-center text-sm text-muted underline underline-offset-4 [@media(hover:hover)]:hover:text-ink"
+            >
+              Recevoir un code par e-mail à la place
+            </button>
+          ) : null}
+        </form>
+      )}
       {social.length > 0 ? (
-        <>
-          <div className="grid gap-2.5">
+        <div className="mt-7">
+          <div className="flex items-center gap-3 text-caption text-subtle" aria-hidden="true">
+            <span className="h-px flex-1 bg-line" />
+            ou continuer avec
+            <span className="h-px flex-1 bg-line" />
+          </div>
+          <div className="mt-5 flex justify-center gap-3">
             {social.map((provider) => (
               <a
                 key={provider.id}
                 href={`/api/oauth/${provider.id}/start?returnTo=${encodeURIComponent(returnTo)}`}
+                aria-label={provider.label}
+                title={provider.label}
                 onClick={() => {
                   track("account_created", { method: provider.id, step: "redirect" });
                   beforeRedirect?.();
                 }}
-                className="inline-flex min-h-12 items-center justify-center gap-3 rounded-pill border border-line bg-surface px-5 text-sm font-medium text-ink transition-colors active:scale-[0.99] [@media(hover:hover)]:hover:bg-wash"
+                className="grid size-12 place-items-center rounded-full border border-line bg-surface transition-[transform,background-color] active:scale-95 [@media(hover:hover)]:hover:bg-wash"
               >
                 {provider.icon}
-                {provider.label}
               </a>
             ))}
           </div>
-          <div className="my-5 flex items-center gap-3 text-caption text-subtle" aria-hidden="true">
-            <span className="h-px flex-1 bg-line" />
-            ou par e-mail
-            <span className="h-px flex-1 bg-line" />
-          </div>
-        </>
+        </div>
       ) : null}
-
-      <form onSubmit={submit} className="grid gap-3">
-        {mode === "register" ? (
-          <label className="grid gap-1.5 text-sm font-medium text-ink">
-            Nom
-            <Input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              autoComplete="name"
-              autoCapitalize="words"
-              required
-              minLength={2}
-              maxLength={80}
-            />
-          </label>
-        ) : null}
-        <label className="grid gap-1.5 text-sm font-medium text-ink">
-          E-mail
-          <Input
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            autoComplete="email"
-            inputMode="email"
-            autoCapitalize="none"
-            required
-          />
-        </label>
-        <label className="grid gap-1.5 text-sm font-medium text-ink">
-          Mot de passe
-          <span className="relative block">
-            <Input
-              type={showPassword ? "text" : "password"}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              required
-              minLength={mode === "register" ? 8 : 1}
-              maxLength={256}
-              className="pr-12"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((current) => !current)}
-              aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
-              aria-pressed={showPassword}
-              className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-muted transition-colors active:scale-95 [@media(hover:hover)]:hover:text-ink"
-            >
-              {showPassword ? (
-                <EyeOff key="off" className="icon-swap size-[18px]" />
-              ) : (
-                <Eye key="on" className="icon-swap size-[18px]" />
-              )}
-            </button>
-          </span>
-          {mode === "register" ? (
-            <span className="text-caption font-normal text-subtle">8 caractères minimum.</span>
-          ) : null}
-        </label>
-        <Button type="submit" size="lg" loading={busy} className="mt-1 w-full">
-          {busy ? "Un instant…" : mode === "login" ? "Se connecter" : "Créer mon compte"}
-        </Button>
-      </form>
-
-      <p className="mt-4 text-center text-sm text-muted">
-        {mode === "login" ? "Pas encore de compte ?" : "Déjà inscrit ?"}{" "}
-        <button
-          type="button"
-          onClick={() => setMode(mode === "login" ? "register" : "login")}
-          className="min-h-11 font-medium text-ink underline underline-offset-4"
-        >
-          {mode === "login" ? "Créer un compte" : "Se connecter"}
-        </button>
-      </p>
     </div>
   );
 }

@@ -49,7 +49,7 @@ export function AuthGate({
         aria-modal="true"
         aria-labelledby="auth-gate-title"
         onClick={(event) => event.stopPropagation()}
-        className="sheet-in relative outline-none max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-bg p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-soft sm:rounded-3xl sm:pb-6"
+        className="sheet-in relative outline-none max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-bg p-7 pb-[max(1.75rem,env(safe-area-inset-bottom))] shadow-soft sm:rounded-3xl sm:p-9"
       >
         <button
           type="button"

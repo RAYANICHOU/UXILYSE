@@ -170,12 +170,12 @@ export async function findOrCreateUser(
   }
 
   const id = crypto.randomUUID();
-  // Mot de passe aléatoire non communiqué : ce compte se connecte uniquement via le fournisseur.
+  // Pas de mot de passe (hash vide, jamais valide) : ce compte se connecte uniquement via le fournisseur.
   await sql`
     insert into app_users (id, email, name, password_hash, password_salt, provider, provider_id)
     values (
       ${id}, ${profile.email}, ${profile.name.slice(0, 80)},
-      ${randomBytes(64).toString("hex")}, ${randomBytes(16).toString("hex")},
+      ${""}, ${randomBytes(16).toString("hex")},
       ${provider}, ${profile.id}
     )
   `;
