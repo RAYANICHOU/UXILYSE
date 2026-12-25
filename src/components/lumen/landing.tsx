@@ -354,10 +354,6 @@ export function Landing() {
           />
         </section>
       </main>
-
-      <footer className="border-t border-line/60 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:py-5">
-        <p className="text-center text-caption text-subtle">Créé par Alex Kouassi</p>
-      </footer>
     </div>
   );
 }
