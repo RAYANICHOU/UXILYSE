@@ -142,7 +142,15 @@ export function Dropzone() {
           </button>
         </div>
       ) : (
-        <div className="flex justify-center">
+        <div className="grid justify-items-center gap-3.5">
+          <div
+            aria-hidden="true"
+            className="flex w-full max-w-60 items-center gap-3 text-caption text-subtle"
+          >
+            <span className="h-px flex-1 bg-linear-to-r from-transparent to-line" />
+            ou
+            <span className="h-px flex-1 bg-linear-to-l from-transparent to-line" />
+          </div>
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
@@ -157,15 +165,18 @@ export function Dropzone() {
             onDragLeave={() => setDragging(false)}
             disabled={busy}
             className={cn(
-              "inline-flex h-11 items-center justify-center gap-2 rounded-pill border px-4 text-sm text-ink transition-[background-color,border-color,color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-10",
+              "group inline-flex h-10 items-center justify-center gap-2 rounded-pill border border-dashed bg-surface/30 px-4 text-[13px] tracking-[-0.005em] text-ink/85 shadow-[inset_0_1px_0_color-mix(in_oklab,white_6%,transparent)] backdrop-blur-md transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               dragging
-                ? "border-dashed border-accent/70 bg-accent/10 text-accent"
+                ? "border-accent/70 bg-accent/10 text-accent"
                 : pageDrag
-                  ? "border-dashed border-accent/45"
-                  : "border-ink/25",
+                  ? "border-accent/45"
+                  : "border-line hover:border-accent/40 hover:bg-surface/55 hover:text-ink",
             )}
           >
-            <ImagePlus className="size-4 text-accent" strokeWidth={1.7} />
+            <ImagePlus
+              className="size-[15px] text-accent transition-transform duration-300 ease-out group-hover:-translate-y-px group-hover:scale-110 group-hover:-rotate-6 motion-reduce:transition-none motion-reduce:group-hover:transform-none"
+              strokeWidth={1.6}
+            />
             {busy ? "Préparation…" : "Ajouter des captures d’écran"}
           </button>
         </div>

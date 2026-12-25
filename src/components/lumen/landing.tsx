@@ -251,7 +251,7 @@ export function Landing() {
               />
             )}
           </div>
-          <div className="mt-3">
+          <div className="mt-4">
             <Dropzone />
           </div>
         </form>
