@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /compte
+Disallow: /r/
+Disallow: /api/
+
+Sitemap: https://www.uxilyse.com/sitemap.xml

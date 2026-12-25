@@ -40,12 +40,14 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: APP_NAME },
+      { title: `${APP_NAME} · Audit UX et UI` },
       {
         name: "description",
         content:
           "Uxilyse audite l'UX et l'UI de n'importe quel site ou application, à partir d'un lien ou de captures d'écran.",
       },
+      { property: "og:site_name", content: APP_NAME },
+      { property: "og:locale", content: "fr_FR" },
       { name: "theme-color", content: "#f5f5f7", media: "(prefers-color-scheme: light)" },
       { name: "theme-color", content: "#080d18", media: "(prefers-color-scheme: dark)" },
       { name: "mobile-web-app-capable", content: "yes" },

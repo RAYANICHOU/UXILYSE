@@ -60,8 +60,12 @@ import {
   type AdminSettingsData,
 } from "@/lib/admin";
 import { AUDIT_RETENTION_DAYS } from "@/lib/admin-audit-maintenance";
+import { NOINDEX_META } from "@/lib/seo";
 
-export const Route = createFileRoute("/admin")({ component: AdminPage });
+export const Route = createFileRoute("/admin")({
+  head: () => ({ meta: [{ title: "Administration · Uxilyse" }, ...NOINDEX_META] }),
+  component: AdminPage,
+});
 
 type AdminStatus = { configured: boolean; authenticated: boolean };
 type AdminItem = AdminAuditItem | AdminMessageItem;

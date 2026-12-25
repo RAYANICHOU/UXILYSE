@@ -6,11 +6,19 @@ import { Header } from "@/components/lumen/header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createContactRequest, getContactFormStatus } from "@/lib/contact";
+import { pageHead } from "@/lib/seo";
 import { track } from "@/lib/track";
 
 type ContactSearch = { url?: string; score?: number; critical?: number; from?: string };
 
 export const Route = createFileRoute("/designers")({
+  head: () =>
+    pageHead({
+      title: "Être accompagné par un designer UX · Uxilyse",
+      description:
+        "Faites corriger les points relevés par votre audit : décrivez votre projet et un designer UX vous recontacte.",
+      path: "/designers",
+    }),
   validateSearch: (search: Record<string, unknown>): ContactSearch => ({
     url: typeof search.url === "string" ? search.url.slice(0, 200) : undefined,
     score:
