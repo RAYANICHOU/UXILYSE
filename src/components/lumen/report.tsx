@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Copy, Download, MapPin, Share2 } from "lucide-react";
+import { Check, ChevronDown, Copy, Download, Link2, MapPin, Share2 } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -660,22 +660,24 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
           </p>
         </div>
         <div className="no-print hidden w-full items-center gap-2 sm:flex sm:w-auto">
-          <Button variant="ghost" size="sm" onClick={copy} className="flex-1 gap-1.5 sm:flex-none">
-            {copied ? <Check className="pop-in size-3.5" /> : <Copy className="size-3.5" />}
-            {copied ? "Copié" : "Copier"}
-          </Button>
           {canShare ? (
+            <ShareMenu
+              copied={copied}
+              sharing={sharing}
+              onCopyText={copy}
+              onShareLink={() => void share()}
+            />
+          ) : (
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => void share()}
-              disabled={sharing}
+              onClick={copy}
               className="flex-1 gap-1.5 sm:flex-none"
             >
-              <Share2 className="size-3.5" />
-              Partager
+              {copied ? <Check className="pop-in size-3.5" /> : <Copy className="size-3.5" />}
+              {copied ? "Copié" : "Copier"}
             </Button>
-          ) : null}
+          )}
           <Button
             size="sm"
             onClick={() => void exportPdf()}
@@ -934,21 +936,19 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
       <div className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:hidden">
         <div className="mx-auto flex max-w-md gap-2">
           {canShare ? (
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={() => void share()}
-              disabled={sharing}
-              aria-label="Partager le rapport"
-              className="px-4"
-            >
-              <Share2 className="size-4" />
+            <ShareMenu
+              mobile
+              copied={copied}
+              sharing={sharing}
+              onCopyText={copy}
+              onShareLink={() => void share()}
+            />
+          ) : (
+            <Button variant="outline" size="lg" onClick={copy} className="flex-1">
+              {copied ? <Check className="pop-in size-4" /> : <Copy className="size-4" />}
+              {copied ? "Copié" : "Copier"}
             </Button>
-          ) : null}
-          <Button variant="outline" size="lg" onClick={copy} className="flex-1">
-            {copied ? <Check className="pop-in size-4" /> : <Copy className="size-4" />}
-            {copied ? "Copié" : "Copier"}
-          </Button>
+          )}
           <Button size="lg" onClick={() => void exportPdf()} className="flex-[1.4]">
             <Download className="size-4" />
             Exporter en PDF
@@ -956,5 +956,109 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
         </div>
       </div>
     </main>
+  );
+}
+
+/** Un seul bouton « Partager » : lien de lecture ou texte du rapport, au choix. */
+function ShareMenu({
+  copied,
+  sharing,
+  mobile = false,
+  onCopyText,
+  onShareLink,
+}: {
+  copied: boolean;
+  sharing: boolean;
+  mobile?: boolean;
+  onCopyText: () => void;
+  onShareLink: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const options = [
+    {
+      icon: Link2,
+      title: "Lien de lecture",
+      hint: "Une page en lecture seule, que vous pouvez désactiver.",
+      run: onShareLink,
+    },
+    {
+      icon: Copy,
+      title: "Texte du rapport",
+      hint: "À coller dans un e-mail ou un document.",
+      run: onCopyText,
+    },
+  ];
+
+  return (
+    <div className={`relative ${mobile ? "flex-1" : "flex-1 sm:flex-none"}`}>
+      <Button
+        variant={mobile ? "outline" : "ghost"}
+        size={mobile ? "lg" : "sm"}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={sharing}
+        onClick={() => setOpen((current) => !current)}
+        className={`w-full gap-1.5 ${mobile ? "" : "sm:w-auto"}`}
+      >
+        {copied ? (
+          <Check className={`pop-in ${mobile ? "size-4" : "size-3.5"}`} />
+        ) : (
+          <Share2 className={mobile ? "size-4" : "size-3.5"} />
+        )}
+        {copied ? "Copié" : "Partager"}
+        <ChevronDown
+          className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
+      </Button>
+      {open ? (
+        <>
+          <button
+            type="button"
+            aria-label="Fermer le menu"
+            tabIndex={-1}
+            className="fixed inset-0 z-40 cursor-default"
+            onClick={() => setOpen(false)}
+          />
+          <div
+            role="menu"
+            className={`pop-in absolute z-50 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-surface p-1.5 shadow-[var(--shadow-soft)] ${
+              mobile
+                ? "bottom-full left-0 mb-2 origin-bottom-left"
+                : "right-0 top-full mt-2 origin-top-right"
+            }`}
+          >
+            {options.map(({ icon: Icon, title, hint, run }) => (
+              <button
+                key={title}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  run();
+                }}
+                className="flex min-h-14 w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors active:bg-wash [@media(hover:hover)]:hover:bg-wash"
+              >
+                <Icon className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-ink">{title}</span>
+                  <span className="block text-caption leading-snug text-muted">{hint}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+    </div>
   );
 }
