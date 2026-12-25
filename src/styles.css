@@ -1276,15 +1276,12 @@ textarea:user-invalid {
 .rotating-word {
   display: grid;
   justify-items: center;
-  overflow: hidden;
+  /* On ne coupe que le haut et le bas : horizontalement, rien ne doit jamais être rogné. */
+  clip-path: inset(0 -3em);
   margin-block: -0.14em;
   padding-block: 0.14em;
   color: var(--color-accent);
   white-space: nowrap;
-}
-
-.rotating-word[data-armed="true"] {
-  transition: width 0.7s var(--ease-out);
 }
 
 .rotating-word-item {
