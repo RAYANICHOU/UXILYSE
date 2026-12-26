@@ -172,10 +172,12 @@ export const deleteAdminAccount = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireAdminSession();
     const sql = await getSql();
-    const rows = await sql<{
-      id: string;
-    }>`delete from app_users where id = ${data.id} returning id`;
+    const rows = await sql<{ id: string; email: string }>`
+      delete from app_users where id = ${data.id} returning id, email
+    `;
     if (rows.length === 0) throw new Error("Ce compte n'existe plus.");
+    // Un éventuel code de réinitialisation en attente pour cette adresse n'a plus d'objet.
+    await sql`delete from login_codes where email = ${rows[0]!.email.trim().toLowerCase()}`;
     return { deletedId: data.id };
   });
 
@@ -289,7 +291,7 @@ export const getAdminSpend = createServerFn({ method: "GET" }).handler(
         from audit_requests where created_at >= now() - interval '30 days'
       `,
       sql<{ kind: string; count: number }>`
-        select coalesce(error_kind, 'inconnu') as kind, count(*)::int as count
+        select coalesce(error_cause, error_kind, 'unknown') as kind, count(*)::int as count
         from audit_requests
         where status = 'failed' and created_at >= now() - interval '30 days'
         group by 1 order by count desc limit 8

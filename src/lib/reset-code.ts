@@ -52,7 +52,10 @@ export async function issueResetCode(query: CodeQuery, email: string, secret: st
   return code;
 }
 
-/** Vérifie le code. Un code juste est consommé ; trop d'essais ratés le suppriment. */
+/**
+ * Vérifie le code. Chaque essai est compté avant la comparaison, en une seule requête : des essais
+ * simultanés ne peuvent donc pas dépasser la limite. Un code juste est consommé.
+ */
 export async function consumeResetCode(
   query: CodeQuery,
   email: string,
@@ -60,22 +63,20 @@ export async function consumeResetCode(
   secret: string,
 ) {
   const normalized = normalizeEmail(email);
-  const [row] = await query<{ code_hash: string; attempts: number; expired: boolean }>(
-    `select code_hash, attempts, expires_at <= now() as expired from login_codes where email = $1`,
-    [normalized],
+  const [row] = await query<{ code_hash: string }>(
+    `update login_codes set attempts = attempts + 1
+     where email = $1 and attempts < $2 and expires_at > now()
+     returning code_hash`,
+    [normalized, RESET_MAX_ATTEMPTS],
   );
-  if (!row) return false;
-  if (row.expired || row.attempts >= RESET_MAX_ATTEMPTS) {
-    await query("delete from login_codes where email = $1", [normalized]);
+  if (!row) {
+    // Expiré ou trop d'essais : on retire le code pour qu'il ne serve plus.
+    await query("delete from login_codes where email = $1 and expires_at <= now()", [normalized]);
     return false;
   }
   const expected = Buffer.from(row.code_hash, "hex");
   const actual = Buffer.from(hashCode(normalized, code.trim(), secret), "hex");
   const ok = expected.length === actual.length && timingSafeEqual(expected, actual);
-  if (!ok) {
-    await query("update login_codes set attempts = attempts + 1 where email = $1", [normalized]);
-    return false;
-  }
-  await query("delete from login_codes where email = $1", [normalized]);
-  return true;
+  if (ok) await query("delete from login_codes where email = $1", [normalized]);
+  return ok;
 }

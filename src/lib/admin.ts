@@ -80,6 +80,9 @@ export type AdminAuditItem = {
   site: SiteAudit | null;
   errorKind: string | null;
   errorMessage: string | null;
+  /** Cause technique (code de audit-diagnostics) et détail, réservés à l'administration. */
+  errorCause: string | null;
+  errorDetail: string | null;
   createdAt: string;
 };
 
@@ -799,10 +802,12 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         site: SiteAudit | null;
         error_kind: string | null;
         error_message: string | null;
+        error_cause: string | null;
+        error_detail: string | null;
         created_at: string;
       }>`
         select id, url, image_count, status, duration_ms, score, product_name, report, site,
-          error_kind, error_message, created_at::text
+          error_kind, error_message, error_cause, error_detail, created_at::text
         from audit_requests
         where (${data.auditStatus}::text = 'all' or status = ${data.auditStatus}::text)
           and (
@@ -841,6 +846,8 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
           site: item.site,
           errorKind: item.error_kind,
           errorMessage: item.error_message,
+          errorCause: item.error_cause,
+          errorDetail: item.error_detail,
           createdAt: item.created_at,
         })),
       };

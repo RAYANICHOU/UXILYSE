@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CAUSES, type AuditCause } from "@/lib/audit-diagnostics";
 import { getAdminSpend, setAdminBudget, type AdminSpendData } from "@/lib/admin-insights";
 
 const usd = new Intl.NumberFormat("fr-FR", {
@@ -264,7 +265,9 @@ export function SpendPanel() {
           <ul className="mt-4 divide-y divide-line">
             {data.health.failuresByKind.map((row) => (
               <li key={row.kind} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className="text-muted">{ERROR_KIND_LABELS[row.kind] ?? row.kind}</span>
+                <span className="text-muted">
+                  {CAUSES[row.kind as AuditCause]?.label ?? ERROR_KIND_LABELS[row.kind] ?? row.kind}
+                </span>
                 <span className="font-medium tabular-nums text-ink">{row.count}</span>
               </li>
             ))}

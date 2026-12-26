@@ -19,7 +19,7 @@ const ABSENCE_PATTERNS: RegExp[] = [
 
 /** Zones couvertes par la capture automatique (haut de la page, sans défilement). */
 const ABOVE_THE_FOLD =
-  /\b(?:hero|en-tête|entête|header|navigation|menu|haut de (?:la )?page|bandeau|première vue|premier écran|accueil)\b/i;
+  /\b(?:hero|en-tête|entête|header|navigation|menu|haut de (?:la )?page|bandeau|première vue|premier écran)\b/i;
 
 type FindingLike = {
   title: string;

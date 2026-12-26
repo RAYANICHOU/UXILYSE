@@ -111,7 +111,10 @@ export function AccountsPanel({
           try {
             await deleteAdminAccount({ data: { id: account.id } });
             setNotice("Compte supprimé.");
-            await load(appliedSearch, data?.offset ?? 0);
+            // Si l'on vient de vider la dernière page, on revient à la précédente.
+            const offset = data?.offset ?? 0;
+            const emptied = data !== null && data.items.length === 1 && offset > 0;
+            await load(appliedSearch, emptied ? offset - data.pageSize : offset);
           } catch (deleteError) {
             setError(
               deleteError instanceof Error ? deleteError.message : "Suppression impossible.",

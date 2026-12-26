@@ -42,6 +42,16 @@ test("an absence in the rest of the site is removed", () => {
   );
 });
 
+test("naming the home page is not enough to count as the first screen", () => {
+  const finding = {
+    ...base,
+    problem: "Aucun témoignage client.",
+    location: "page d'accueil · section avis",
+    evidence: [{ source: "screenshot" as const }],
+  };
+  assert.equal(isUnverifiableAbsence(finding), true);
+});
+
 test("an absence established by a computed fact is kept", () => {
   const finding = {
     ...base,

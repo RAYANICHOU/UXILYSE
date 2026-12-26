@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AccountsPanel } from "@/components/admin/accounts-panel";
 import { SpendPanel } from "@/components/admin/spend-panel";
+import { CAUSES, resolveCause } from "@/lib/audit-diagnostics";
 import { haptic } from "@/lib/haptic";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SCORE_KEYS, SCORE_LABELS, SEVERITY_LABELS, type FindingSeverity } from "@/lib/audit-types";
@@ -2158,6 +2159,40 @@ const FINDING_SEVERITY_CLASSES: Record<FindingSeverity, string> = {
   praise: "bg-praise/10 text-praise",
 };
 
+/** Cause technique d'un audit échoué : où regarder et quoi vérifier (réservé à l'administration). */
+function AuditFailureCause({ item }: { item: AdminAuditItem }) {
+  const cause = resolveCause(item.errorCause, item.errorKind);
+  const info = CAUSES[cause];
+  const technical =
+    item.errorKind === "unavailable" || item.errorKind === "server" || item.errorKind === "timeout";
+  return (
+    <div role="alert" className="mt-5 rounded-2xl border border-critical/20 bg-critical/10 p-4">
+      <p className="text-sm font-semibold text-critical">
+        {technical ? info.label : "Échec de l’audit"}
+      </p>
+      {technical ? <p className="mt-1 text-caption text-critical/80">Où : {info.where}</p> : null}
+      <p className="mt-2 break-words text-sm leading-relaxed text-critical">{item.errorMessage}</p>
+      {technical && item.errorDetail ? (
+        <p className="mt-2 break-words rounded-xl bg-bg/60 p-3 font-mono text-caption leading-relaxed text-ink">
+          {item.errorDetail}
+        </p>
+      ) : null}
+      {technical ? (
+        <div className="mt-3">
+          <p className="text-caption font-semibold uppercase tracking-[0.1em] text-critical/80">
+            À vérifier
+          </p>
+          <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-sm leading-relaxed text-ink">
+            {info.checks.map((check) => (
+              <li key={check}>{check}</li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function AdminDetails({
   item,
   onSaveLead,
@@ -2347,17 +2382,7 @@ function AdminDetails({
           <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
         </a>
       ) : null}
-      {item.errorMessage ? (
-        <div role="alert" className="mt-5 rounded-2xl border border-critical/20 bg-critical/10 p-4">
-          <p className="text-sm font-semibold text-critical">
-            {item.errorKind ? `${item.errorKind} · ` : ""}
-            Échec de l’audit
-          </p>
-          <p className="mt-1 break-words text-sm leading-relaxed text-critical">
-            {item.errorMessage}
-          </p>
-        </div>
-      ) : null}
+      {item.errorMessage ? <AuditFailureCause item={item} /> : null}
       {report ? (
         <div className="mt-6 space-y-6 border-t border-line pt-6">
           <section>

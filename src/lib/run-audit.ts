@@ -1,5 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { isUnverifiableAbsence } from "@/lib/absence-claims";
+import {
+  AuditEngineError,
+  causeForOpenRouterStatus,
+  diagnoseAuditError,
+  type AuditDiagnosis,
+} from "@/lib/audit-diagnostics";
 import { AuditInputSchema, type AuditInput } from "@/lib/audit-input";
 import {
   SCORE_KEYS,
@@ -629,6 +635,8 @@ type RunAuditResult =
       ok: false;
       errorKind: "input" | "unreachable" | "unavailable" | "auth_required";
       error: string;
+      /** Cause technique, conservée pour l'administration et retirée avant l'envoi au visiteur. */
+      diagnostic?: AuditDiagnosis;
     };
 
 async function askOpenRouter(
@@ -642,7 +650,9 @@ async function askOpenRouter(
   const FALLBACK_STATUSES = new Set([404, 429, 502, 503, 504]);
   let model = primaryModel;
   if (!apiKey) {
-    throw new Error("Le service d’analyse est indisponible.");
+    throw new AuditEngineError("config_missing_key", "Le service d’analyse est indisponible.", {
+      detail: "OPENROUTER_API_KEY est absente côté serveur.",
+    });
   }
 
   try {
@@ -714,42 +724,47 @@ async function askOpenRouter(
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
         console.error("[lumen] OpenRouter API error", res.status, errText.slice(0, 400));
+        const failure = (message: string) =>
+          new AuditEngineError(causeForOpenRouterStatus(res.status), message, {
+            status: res.status,
+            detail: errText.slice(0, 300) || undefined,
+          });
         if (res.status === 400) {
-          throw new Error(
+          throw failure(
             "OpenRouter a refusé le format de la requête. Vérifiez la compatibilité du modèle avec les captures et la réponse structurée.",
           );
         }
         if (res.status === 401) {
-          throw new Error(
+          throw failure(
             "OpenRouter a rejeté la clé. Vérifiez qu'il s'agit d'une clé API OpenRouter active, sans guillemets ni texte supplémentaire.",
           );
         }
         if (res.status === 403) {
-          throw new Error(
+          throw failure(
             "OpenRouter refuse l'accès à cette clé ou à ce modèle. Vérifiez l'état de la clé et les paramètres du compte OpenRouter.",
           );
         }
         if (res.status === 402) {
-          throw new Error(
+          throw failure(
             "OpenRouter demande des crédits pour cette requête. Vérifiez le solde de votre compte.",
           );
         }
         if (res.status === 404) {
-          throw new Error(
+          throw failure(
             "Le modèle gratuit configuré pour l'audit est indisponible. Réessayez plus tard.",
           );
         }
         if (res.status === 429) {
-          throw new Error(
+          throw failure(
             "La limite de requêtes gratuites OpenRouter est atteinte. Réessayez plus tard ou consultez les limites de votre compte.",
           );
         }
         if (res.status === 503) {
-          throw new Error(
+          throw failure(
             "Le modèle gratuit OpenRouter est temporairement indisponible. L'application a réessayé une fois ; réessayez dans quelques instants.",
           );
         }
-        throw new Error("Le moteur IA n'a pas pu produire le rapport. Réessayez plus tard.");
+        throw failure("Le moteur IA n'a pas pu produire le rapport. Réessayez plus tard.");
       }
 
       const body = (await res.json()) as {
@@ -811,18 +826,31 @@ async function askOpenRouter(
     }
     if (!parsed) {
       const wasTruncated = lastResponse.finishReason === "length";
-      throw new Error(
+      const wasEmpty = !lastResponse.responseLength;
+      throw new AuditEngineError(
+        wasTruncated ? "model_truncated" : wasEmpty ? "model_empty" : "model_invalid_json",
         wasTruncated
           ? `Le modèle ${lastResponse.model ?? model} a tronqué le rapport malgré une nouvelle tentative. Réessayez ou réduisez le nombre de captures.`
           : `Le modèle ${lastResponse.model ?? model} a renvoyé un JSON invalide après deux tentatives. Réessayez dans quelques instants.`,
+        {
+          detail: `modèle ${lastResponse.model ?? model} · finish_reason ${lastResponse.finishReason ?? "?"} · ${lastResponse.responseLength ?? 0} caractères${lastResponse.refusal ? " · refus du modèle" : ""}${lastResponse.parseError ? ` · ${lastResponse.parseError}` : ""}`,
+        },
       );
     }
     if (!raw || typeof raw !== "object") {
-      throw new Error("Le moteur IA a renvoyé un rapport invalide. Relancez l'audit.");
+      throw new AuditEngineError(
+        "model_invalid_json",
+        "Le moteur IA a renvoyé un rapport invalide. Relancez l'audit.",
+        { detail: `réponse de type ${typeof raw}, objet attendu` },
+      );
     }
     const report = sanitizeReport(raw, evidenceSources);
     if (!report.productName.trim() || !report.summary.trim() || !report.verdict.trim()) {
-      throw new Error("Le rapport IA est incomplet. Relancez l'audit.");
+      throw new AuditEngineError(
+        "report_incomplete",
+        "Le rapport IA est incomplet. Relancez l'audit.",
+        { detail: "nom du produit, verdict ou résumé vide après validation" },
+      );
     }
     return report;
   } catch (error) {
@@ -915,19 +943,25 @@ export const runAudit = createServerFn({ method: "POST" })
         await sql`
           update audit_requests
           set status = 'failed', duration_ms = ${durationMs},
-            error_kind = ${result.errorKind}, error_message = ${result.error.slice(0, 1000)}
+            error_kind = ${result.errorKind}, error_message = ${result.error.slice(0, 1000)},
+            error_cause = ${result.diagnostic?.cause ?? null},
+            error_detail = ${result.diagnostic?.detail ?? null}
           where id = ${id}
         `;
+        // La cause technique reste côté serveur : le visiteur ne reçoit que le message sobre.
+        return { ok: false, errorKind: result.errorKind, error: result.error };
       }
       return result;
     } catch (error) {
       await quota.refund();
       try {
+        const diagnosis = diagnoseAuditError(error);
         await sql`
           update audit_requests
           set status = 'failed', duration_ms = ${Date.now() - startedAt},
             error_kind = 'server',
-            error_message = ${error instanceof Error ? error.message.slice(0, 1000) : "Erreur serveur"}
+            error_message = ${error instanceof Error ? error.message.slice(0, 1000) : "Erreur serveur"},
+            error_cause = ${diagnosis.cause}, error_detail = ${diagnosis.detail}
           where id = ${id}
         `;
       } catch (trackingError) {
@@ -974,6 +1008,10 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
       errorKind: "unavailable",
       error:
         "Le moteur d’audit n’est pas configuré. Ajoutez une clé OpenRouter active dans OPENROUTER_API_KEY côté serveur.",
+      diagnostic: {
+        cause: "config_missing_key",
+        detail: "OPENROUTER_API_KEY est absente côté serveur.",
+      },
     };
   }
 
@@ -1221,6 +1259,7 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
         error instanceof Error && error.message.startsWith("OpenRouter a rejeté la clé.")
           ? USER_AUDIT_KEY_REJECTED_MESSAGE
           : USER_AUDIT_UNAVAILABLE_MESSAGE,
+      diagnostic: diagnoseAuditError(error),
     };
   } finally {
     console.info("[lumen] audit generation timing", {
