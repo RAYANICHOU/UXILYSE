@@ -9,6 +9,9 @@ import { createHash } from "node:crypto";
 export const RATE_LIMITS = {
   auditShort: { scope: "audit-10m", limit: 6, windowSeconds: 10 * 60 },
   auditDaily: { scope: "audit-1d", limit: 30, windowSeconds: 24 * 60 * 60 },
+  // Comptes connectés : plafond propre à chaque compte (et non à la connexion partagée).
+  auditShortUser: { scope: "audit-10m-user", limit: 30, windowSeconds: 10 * 60 },
+  auditDailyUser: { scope: "audit-1d-user", limit: 200, windowSeconds: 24 * 60 * 60 },
   adminLogin: { scope: "admin-login", limit: 8, windowSeconds: 15 * 60 },
   contact: { scope: "contact", limit: 5, windowSeconds: 60 * 60 },
   accountAuth: { scope: "account-auth", limit: 10, windowSeconds: 15 * 60 },
@@ -62,6 +65,20 @@ export async function hitRateLimit(
   } catch (error) {
     console.error("[rate-limit] check failed, allowing request", error);
     return { limited: false, hits: 0 };
+  }
+}
+
+/** Rend un appel au compteur de la fenêtre courante (audit échoué : il ne doit pas consommer le quota). */
+export async function refundRateLimit(query: RateLimitQuery, rule: RateLimitRule, client: string) {
+  try {
+    await query(
+      `update rate_limits set hits = greatest(hits - 1, 0)
+       where scope = $1 and client = $2
+         and window_start = to_timestamp(floor(extract(epoch from now()) / $3::int) * $3::int)`,
+      [rule.scope, client, rule.windowSeconds],
+    );
+  } catch (error) {
+    console.error("[rate-limit] refund failed", error);
   }
 }
 

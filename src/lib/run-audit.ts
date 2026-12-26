@@ -814,20 +814,24 @@ export const runAudit = createServerFn({ method: "POST" })
     const { getSql } = await import("@/lib/db");
     const sql = await getSql();
 
-    const { isRateLimited, AUDIT_RULES } = await import("./rate-limit.server");
-    if (await isRateLimited(sql.query, AUDIT_RULES)) {
-      return {
-        ok: false,
-        errorKind: "unavailable",
-        error:
-          "Trop d'analyses ont été lancées depuis votre connexion. Patientez quelques minutes avant de réessayer.",
-      };
-    }
-
     // Le premier audit est libre ; les suivants demandent un compte (cookie posé après un audit réussi).
     const { getSessionUser, hasUsedFreeAudit } = await import("./account-session.server");
     const signedInUser = await getSessionUser();
+
+    const { takeAuditQuota } = await import("./rate-limit.server");
+    const quota = await takeAuditQuota(sql.query, signedInUser?.id ?? null);
+    if (quota.limited) {
+      return {
+        ok: false,
+        errorKind: "unavailable",
+        error: signedInUser
+          ? "Vous avez lancé beaucoup d'analyses en peu de temps. Patientez quelques minutes avant de réessayer."
+          : "Trop d'analyses ont été lancées depuis votre connexion. Créez un compte gratuit ou patientez quelques minutes.",
+      };
+    }
+
     if (!signedInUser && hasUsedFreeAudit()) {
+      await quota.refund();
       return {
         ok: false,
         errorKind: "auth_required",
@@ -862,6 +866,7 @@ export const runAudit = createServerFn({ method: "POST" })
         await saveForSignedInUser(id, data, result);
         if (!signedInUser) (await import("./account-session.server")).markFreeAuditUsed();
       } else {
+        await quota.refund();
         await sql`
           update audit_requests
           set status = 'failed', duration_ms = ${durationMs},
@@ -871,6 +876,7 @@ export const runAudit = createServerFn({ method: "POST" })
       }
       return result;
     } catch (error) {
+      await quota.refund();
       try {
         await sql`
           update audit_requests

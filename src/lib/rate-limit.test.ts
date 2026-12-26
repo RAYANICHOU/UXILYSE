@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { clientFingerprint, hitRateLimit, type RateLimitQuery } from "./rate-limit.ts";
+import {
+  clientFingerprint,
+  hitRateLimit,
+  refundRateLimit,
+  type RateLimitQuery,
+} from "./rate-limit.ts";
 
 async function setup() {
   const db = new PGlite();
@@ -43,4 +48,12 @@ test("the fingerprint hides the IP and prefers x-real-ip", () => {
   assert.ok(!print.includes("3.3.3.3"));
   assert.equal(print, clientFingerprint(new Headers({ "x-real-ip": "3.3.3.3" }), "salt"));
   assert.notEqual(print, clientFingerprint(new Headers({ "x-real-ip": "4.4.4.4" }), "salt"));
+});
+
+test("a refunded hit frees one slot of the quota", async () => {
+  const query = await setup();
+  for (let i = 0; i < 3; i += 1) await hitRateLimit(query, rule, "a");
+  await refundRateLimit(query, rule, "a");
+  assert.equal((await hitRateLimit(query, rule, "a")).limited, false);
+  assert.equal((await hitRateLimit(query, rule, "a")).limited, true);
 });

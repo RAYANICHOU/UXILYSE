@@ -293,6 +293,14 @@ async function assertSameSite() {
   assertSameSiteRequest();
 }
 
+/** Garde commune des fonctions serveur d'administration (même site, session valide, pas de cache). */
+export async function requireAdminSession() {
+  await assertSameSite();
+  if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
+  const { setResponseHeader } = await import("@tanstack/react-start/server");
+  setResponseHeader("Cache-Control", "private, no-store");
+}
+
 export const getAdminStatus = createServerFn({ method: "GET" }).handler(async () => {
   const { setResponseHeader } = await import("@tanstack/react-start/server");
   setResponseHeader("Cache-Control", "private, no-store");

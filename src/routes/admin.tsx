@@ -27,11 +27,14 @@ import {
   Sparkles,
   Trash2,
   Undo2,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AccountsPanel } from "@/components/admin/accounts-panel";
+import { SpendPanel } from "@/components/admin/spend-panel";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SCORE_KEYS, SCORE_LABELS, SEVERITY_LABELS, type FindingSeverity } from "@/lib/audit-types";
 import {
@@ -69,7 +72,7 @@ export const Route = createFileRoute("/admin")({
 
 type AdminStatus = { configured: boolean; authenticated: boolean };
 type AdminItem = AdminAuditItem | AdminMessageItem;
-type AdminSection = "audits" | "messages" | "stats" | "settings";
+type AdminSection = "audits" | "messages" | "accounts" | "stats" | "settings";
 type AuditGroup = "failed" | "succeeded" | "older7" | "filtered";
 type ConfirmRequest = {
   title: string;
@@ -87,7 +90,7 @@ const AUDIT_GROUP_LABELS: Record<AuditGroup, string> = {
 
 /** Sections qui ne sont pas une liste paginée (pas de filtres ni d'actualisation). */
 function isPanelSection(section: AdminSection) {
-  return section === "settings" || section === "stats";
+  return section === "settings" || section === "stats" || section === "accounts";
 }
 type AuditStatusFilter = "all" | AdminAuditItem["status"];
 type MessageSourceFilter = "all" | AdminMessageItem["source"];
@@ -405,6 +408,10 @@ function AdminPage() {
     exitSelection();
     if (nextSection === "settings") {
       setNewUsername(username);
+      setSection(nextSection);
+      return;
+    }
+    if (nextSection === "accounts") {
       setSection(nextSection);
       return;
     }
@@ -964,6 +971,19 @@ function AdminPage() {
                 <Button
                   type="button"
                   role="tab"
+                  id="admin-tab-accounts"
+                  aria-controls="admin-panel"
+                  aria-selected={section === "accounts"}
+                  variant={section === "accounts" ? "default" : "outline"}
+                  onClick={() => openSection("accounts")}
+                  disabled={loading}
+                >
+                  <Users className="size-4" />
+                  Comptes
+                </Button>
+                <Button
+                  type="button"
+                  role="tab"
                   id="admin-tab-stats"
                   aria-controls="admin-panel"
                   aria-selected={section === "stats"}
@@ -1273,6 +1293,8 @@ function AdminPage() {
                   </div>
                 )}
               </div>
+            ) : section === "accounts" ? (
+              <AccountsPanel requestConfirm={setConfirmRequest} />
             ) : section === "stats" ? (
               <StatsPanel data={funnel} loading={loading} />
             ) : (
@@ -1705,6 +1727,7 @@ function AdminPage() {
               [
                 { id: "audits", label: "Audits", icon: FileSearch },
                 { id: "messages", label: "Messages", icon: Inbox },
+                { id: "accounts", label: "Comptes", icon: Users },
                 { id: "stats", label: "Stats", icon: BarChart3 },
                 { id: "settings", label: "Réglages", icon: ShieldCheck },
               ] as const
@@ -2486,6 +2509,7 @@ function StatsPanel({ data, loading }: { data: AdminFunnelData | null; loading: 
   const empty = data.steps.every((step) => step.events === 0);
   return (
     <div role="tabpanel" id="admin-panel" aria-labelledby="admin-tab-stats" className="space-y-5">
+      <SpendPanel />
       <div>
         <h2 className="text-title font-semibold">Entonnoir de conversion</h2>
         <p className="mt-1 text-sm leading-relaxed text-muted">
