@@ -122,7 +122,7 @@
   z-index: 50;
 }
 
-/* Séparateur de l'en-tête : un filet qui s'estompe vers les bords, avec une lueur douce au centre. */
+/* Séparateur de l'en-tête : un filet très fin qui s'estompe vers les bords. */
 .header-divider {
   position: absolute;
   inset-inline: 0;
@@ -132,25 +132,11 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    color-mix(in oklab, var(--color-ink) 14%, transparent) 28%,
-    color-mix(in oklab, var(--color-accent) 45%, var(--color-ink) 12%) 50%,
-    color-mix(in oklab, var(--color-ink) 14%, transparent) 72%,
+    color-mix(in oklab, var(--color-ink) 7%, transparent) 30%,
+    color-mix(in oklab, var(--color-ink) 7%, transparent) 70%,
     transparent 100%
   );
   transition: opacity 0.3s ease;
-}
-
-.header-divider::before {
-  content: "";
-  position: absolute;
-  inset-inline: 15%;
-  bottom: 0;
-  height: 2.5rem;
-  background: radial-gradient(
-    ellipse 50% 100% at 50% 100%,
-    color-mix(in oklab, var(--color-accent) 12%, transparent),
-    transparent 70%
-  );
 }
 
 @media (max-width: 640px) {
