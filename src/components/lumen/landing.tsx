@@ -186,7 +186,7 @@ export function Landing() {
   }
 
   return (
-    <div className="w-full pt-8 sm:pt-14">
+    <div className="w-full pt-0 sm:pt-14">
       <AuthGate
         open={gateOpen}
         onClose={() => setGateOpen(false)}
@@ -325,7 +325,7 @@ export function Landing() {
 
         <section
           id="fonctionnement"
-          className="mt-20 w-full max-w-xl"
+          className="mt-14 w-full max-w-xl sm:mt-20"
           aria-labelledby="how-it-works-heading"
         >
           <h2
