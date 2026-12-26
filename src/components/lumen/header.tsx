@@ -98,11 +98,10 @@ export function Header() {
 
   return (
     <header
-      className={`relative z-50 flex items-center justify-between px-7 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-20 sm:py-5 lg:px-28 ${
+      className={`relative z-50 flex items-center justify-between px-8 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-24 sm:py-5 lg:px-36 ${
         menuOpen ? "max-sm:text-[#f5f5f7]" : ""
       }`}
     >
-      <span aria-hidden="true" className={`header-divider ${menuOpen ? "opacity-0" : ""}`} />
       {/* Fond qui referme le menu mobile au toucher. */}
       <button
         type="button"
@@ -187,7 +186,7 @@ export function Header() {
           aria-label="Menu"
           inert={!menuOpen}
           data-open={menuOpen}
-          className="menu-panel pointer-events-auto relative flex h-[min(80dvh,640px)] flex-col overflow-hidden px-7 pb-8 pt-[calc(max(1rem,env(safe-area-inset-top))+4.75rem)] sm:hidden"
+          className="menu-panel pointer-events-auto relative flex h-[min(80dvh,640px)] flex-col overflow-hidden px-8 pb-8 pt-[calc(max(1rem,env(safe-area-inset-top))+4.75rem)] sm:hidden"
         >
           <LumenMark className="pointer-events-none absolute -bottom-10 -right-8 size-64 text-white/[0.07]" />
           <ul className="relative">

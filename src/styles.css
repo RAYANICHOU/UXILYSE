@@ -122,23 +122,6 @@
   z-index: 50;
 }
 
-/* Séparateur de l'en-tête : un filet très fin qui s'estompe vers les bords. */
-.header-divider {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  height: 1px;
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in oklab, var(--color-ink) 7%, transparent) 30%,
-    color-mix(in oklab, var(--color-ink) 7%, transparent) 70%,
-    transparent 100%
-  );
-  transition: opacity 0.3s ease;
-}
-
 @media (max-width: 640px) {
   .landing-grid-background {
     background-size:
