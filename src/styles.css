@@ -846,28 +846,9 @@
 }
 
 /* ---------- Écran d'attente de l'analyse ---------- */
-@keyframes analyze-float {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(0, -16px, 0) scale(1.08);
-  }
-}
-
 @keyframes analyze-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes analyze-sheen {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
   }
 }
 
@@ -882,62 +863,62 @@
   }
 }
 
-@keyframes analyze-pop {
+/* Le U se trace, le point s'allume, puis le tout s'efface dans le même sens. */
+@keyframes analyze-trace {
   0% {
-    transform: scale(0.6);
+    stroke-dashoffset: 1;
   }
-  60% {
-    transform: scale(1.12);
+  45%,
+  72% {
+    stroke-dashoffset: 0;
   }
   100% {
-    transform: scale(1);
+    stroke-dashoffset: -1;
   }
 }
 
-.analyze-orb {
-  background: radial-gradient(
-    closest-side,
-    color-mix(in oklab, var(--color-accent) 34%, transparent),
-    transparent 70%
-  );
-  animation: analyze-float 7s ease-in-out infinite;
-  filter: blur(8px);
+@keyframes analyze-dot {
+  0%,
+  34% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  48%,
+  72% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  88%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
 }
 
-.analyze-sheen::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in oklab, var(--color-ink) 10%, transparent),
-    transparent
-  );
-  animation: analyze-sheen 1.9s ease-in-out infinite;
+.analyze-trace {
+  stroke-dasharray: 1 2;
+  animation: analyze-trace 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
-.analyze-spinner {
-  border: 2px solid color-mix(in oklab, var(--color-accent) 25%, transparent);
-  border-top-color: var(--color-accent);
-  animation: analyze-spin 0.8s linear infinite;
+.analyze-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: analyze-dot 3.2s var(--ease-out) infinite;
 }
 
 .analyze-step-in {
   animation: analyze-step-in 0.5s var(--ease-out) both;
 }
 
-.analyze-pop {
-  animation: analyze-pop 0.35s var(--ease-out) both;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .analyze-orb,
-  .analyze-sheen::after,
-  .analyze-spinner,
-  .analyze-step-in,
-  .analyze-pop {
+  .analyze-trace,
+  .analyze-dot,
+  .analyze-step-in {
     animation: none;
+  }
+
+  .analyze-trace {
+    stroke-dashoffset: 0;
   }
 }
 
