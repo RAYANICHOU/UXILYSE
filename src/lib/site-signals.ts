@@ -298,7 +298,7 @@ export function extractSignals(html: string, url: string): PageSignals {
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 5000);
+    .slice(0, 9000);
   const documentTitle = pick(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const description =
     [...stripped.matchAll(/<meta\b[^>]*>/gi)]

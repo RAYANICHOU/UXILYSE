@@ -102,14 +102,15 @@ export function Analyzing() {
           Étape {activeIndex + 1} sur {steps.length} · {Math.floor(seconds)} s
         </p>
 
-        <p
-          className="lumen-enter-4 mt-8 max-w-xs text-sm leading-relaxed text-muted"
-          aria-live="polite"
-        >
-          {slow
-            ? "Un peu plus long que d’habitude : le site est volumineux ou le modèle IA très sollicité. Votre analyse continue."
-            : "Comptez en général 20 à 40 secondes."}
-        </p>
+        {slow ? (
+          <p
+            className="lumen-enter-4 mt-8 max-w-xs text-sm leading-relaxed text-muted"
+            aria-live="polite"
+          >
+            Un peu plus long que d’habitude : le site est volumineux ou le modèle IA très sollicité.
+            Votre analyse continue.
+          </p>
+        ) : null}
       </div>
 
       <div className="w-full max-w-xs pt-8 sm:pt-10">

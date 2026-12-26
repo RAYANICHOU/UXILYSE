@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AccountsPanel } from "@/components/admin/accounts-panel";
 import { SpendPanel } from "@/components/admin/spend-panel";
+import { haptic } from "@/lib/haptic";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SCORE_KEYS, SCORE_LABELS, SEVERITY_LABELS, type FindingSeverity } from "@/lib/audit-types";
 import {
@@ -86,6 +87,14 @@ const AUDIT_GROUP_LABELS: Record<AuditGroup, string> = {
   succeeded: "Audits réussis",
   older7: "Plus de 7 jours",
   filtered: "Tous les résultats du filtre",
+};
+
+const SECTION_TITLES: Record<AdminSection, string> = {
+  audits: "Audits",
+  messages: "Messages",
+  accounts: "Comptes",
+  stats: "Statistiques",
+  settings: "Réglages",
 };
 
 /** Sections qui ne sont pas une liste paginée (pas de filtres ni d'actualisation). */
@@ -708,7 +717,7 @@ function AdminPage() {
       : undefined;
 
   return (
-    <main className="min-h-dvh bg-bg px-4 pb-28 text-ink sm:px-8 sm:pb-16">
+    <main className="min-h-dvh bg-bg px-4 pb-32 text-ink sm:px-8 sm:pb-16">
       <header className="sticky top-0 z-30 -mx-4 flex items-center justify-between border-b border-line bg-bg/85 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-xl sm:static sm:mx-auto sm:max-w-7xl sm:bg-transparent sm:px-0 sm:py-4 sm:backdrop-blur-none">
         <Link
           to="/"
@@ -766,7 +775,10 @@ function AdminPage() {
                 <ShieldCheck className="size-4 text-accent" />
                 ESPACE UXILYSE · ADMINISTRATION
               </p>
-              <h1 className="text-display font-semibold tracking-tight">Console Uxilyse</h1>
+              <h1 className="text-display font-semibold tracking-tight">
+                <span className="sm:hidden">{SECTION_TITLES[section]}</span>
+                <span className="hidden sm:inline">Console Uxilyse</span>
+              </h1>
               <p className="mt-2 hidden max-w-2xl text-sm leading-relaxed text-muted sm:block">
                 Suivez vos prospects, organisez les prochaines actions et gérez votre espace.
               </p>
@@ -864,67 +876,71 @@ function AdminPage() {
           </div>
         ) : (
           <>
-            <div className="mb-3 flex items-center justify-between gap-3 text-caption text-muted">
-              <span className="min-w-0 truncate">
-                {dashboard?.kpiResetAt
-                  ? `Compteurs remis à zéro le ${formatDate(dashboard.kpiResetAt)}`
-                  : `Compteurs sur ${AUDIT_RETENTION_DAYS} jours`}
-              </span>
-              <button
-                type="button"
-                disabled={loading || !dashboard}
-                onClick={() => void updateKpiBaseline(!dashboard?.kpiResetAt)}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-pill px-3 font-medium text-muted transition-colors active:scale-95 disabled:opacity-40 [@media(hover:hover)]:hover:bg-wash [@media(hover:hover)]:hover:text-ink"
-              >
-                {dashboard?.kpiResetAt ? (
-                  <Undo2 className="size-3.5" aria-hidden="true" />
-                ) : (
-                  <RotateCcw className="size-3.5" aria-hidden="true" />
-                )}
-                {dashboard?.kpiResetAt ? "Rétablir" : "Remettre à zéro"}
-              </button>
-            </div>
-            <div className="-mx-4 mb-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:mb-7 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-6 [&::-webkit-scrollbar]:hidden">
-              <StatCard
-                label={
-                  dashboard?.kpiResetAt
-                    ? "Audits · depuis la remise à zéro"
-                    : `Audits · ${AUDIT_RETENTION_DAYS} j`
-                }
-                value={dashboard?.counts.audits}
-                icon={Activity}
-              />
-              <StatCard
-                label="Réussis"
-                value={dashboard?.counts.successfulAudits}
-                icon={CheckCircle2}
-                tone="positive"
-              />
-              <StatCard
-                label="En cours"
-                value={dashboard?.counts.pendingAudits}
-                icon={Clock3}
-                tone="warning"
-              />
-              <StatCard
-                label="En échec"
-                value={dashboard?.counts.failedAudits}
-                icon={CircleAlert}
-                tone="critical"
-              />
-              <StatCard
-                label="Messages non lus"
-                value={dashboard?.counts.unreadMessages}
-                icon={Mail}
-                tone={dashboard && dashboard.counts.unreadMessages > 0 ? "warning" : "neutral"}
-              />
-              <StatCard
-                label="Taux de réussite"
-                value={successRate}
-                icon={Activity}
-                tone="positive"
-              />
-            </div>
+            {section === "audits" || section === "messages" ? (
+              <>
+                <div className="mb-3 flex items-center justify-between gap-3 text-caption text-muted">
+                  <span className="min-w-0 truncate">
+                    {dashboard?.kpiResetAt
+                      ? `Compteurs remis à zéro le ${formatDate(dashboard.kpiResetAt)}`
+                      : `Compteurs sur ${AUDIT_RETENTION_DAYS} jours`}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={loading || !dashboard}
+                    onClick={() => void updateKpiBaseline(!dashboard?.kpiResetAt)}
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-pill px-3 font-medium text-muted transition-colors active:scale-95 disabled:opacity-40 [@media(hover:hover)]:hover:bg-wash [@media(hover:hover)]:hover:text-ink"
+                  >
+                    {dashboard?.kpiResetAt ? (
+                      <Undo2 className="size-3.5" aria-hidden="true" />
+                    ) : (
+                      <RotateCcw className="size-3.5" aria-hidden="true" />
+                    )}
+                    {dashboard?.kpiResetAt ? "Rétablir" : "Remettre à zéro"}
+                  </button>
+                </div>
+                <div className="-mx-4 mb-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:mb-7 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-6 [&::-webkit-scrollbar]:hidden">
+                  <StatCard
+                    label={
+                      dashboard?.kpiResetAt
+                        ? "Audits · depuis la remise à zéro"
+                        : `Audits · ${AUDIT_RETENTION_DAYS} j`
+                    }
+                    value={dashboard?.counts.audits}
+                    icon={Activity}
+                  />
+                  <StatCard
+                    label="Réussis"
+                    value={dashboard?.counts.successfulAudits}
+                    icon={CheckCircle2}
+                    tone="positive"
+                  />
+                  <StatCard
+                    label="En cours"
+                    value={dashboard?.counts.pendingAudits}
+                    icon={Clock3}
+                    tone="warning"
+                  />
+                  <StatCard
+                    label="En échec"
+                    value={dashboard?.counts.failedAudits}
+                    icon={CircleAlert}
+                    tone="critical"
+                  />
+                  <StatCard
+                    label="Messages non lus"
+                    value={dashboard?.counts.unreadMessages}
+                    icon={Mail}
+                    tone={dashboard && dashboard.counts.unreadMessages > 0 ? "warning" : "neutral"}
+                  />
+                  <StatCard
+                    label="Taux de réussite"
+                    value={successRate}
+                    icon={Activity}
+                    tone="positive"
+                  />
+                </div>
+              </>
+            ) : null}
 
             <div className="mb-5 hidden items-center justify-between gap-2 sm:flex sm:gap-3">
               <div
@@ -1720,9 +1736,9 @@ function AdminPage() {
       {status?.authenticated ? (
         <nav
           aria-label="Navigation de l’administration"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl sm:hidden"
+          className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 sm:hidden"
         >
-          <ul className="mx-auto flex max-w-md items-stretch justify-around px-2">
+          <ul className="mx-auto flex max-w-md items-stretch justify-between gap-1 rounded-[1.75rem] border border-line bg-surface/95 p-1.5 shadow-[0_8px_32px_-8px_rgba(0,0,0,0.35)] backdrop-blur-xl">
             {(
               [
                 { id: "audits", label: "Audits", icon: FileSearch },
@@ -1738,35 +1754,37 @@ function AdminPage() {
                   ? dashboard.counts.unreadMessages
                   : 0;
               return (
-                <li key={id} className="flex-1">
+                <li key={id} className="min-w-0 flex-1">
                   <button
                     type="button"
                     aria-current={active ? "page" : undefined}
                     disabled={loading}
-                    onClick={() => openSection(id)}
-                    className={`flex min-h-14 w-full flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent active:scale-95 ${
-                      active ? "text-ink" : "text-muted"
+                    onClick={() => {
+                      haptic();
+                      openSection(id);
+                    }}
+                    className={`flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-[1.25rem] text-[0.6875rem] leading-none transition-[background-color,color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-95 ${
+                      active
+                        ? "bg-accent/15 font-semibold text-accent"
+                        : "font-medium text-ink/70 [@media(hover:hover)]:hover:text-ink"
                     }`}
                   >
-                    <span
-                      className={`relative grid h-7 w-12 place-items-center rounded-full transition-colors ${
-                        active ? "bg-wash" : ""
-                      }`}
-                    >
+                    <span className="relative grid place-items-center">
                       <NavIcon
-                        className={`size-5 transition-transform duration-200 ${active ? "scale-110" : ""}`}
+                        className={`size-[22px] transition-transform duration-200 ${active ? "scale-105" : ""}`}
+                        strokeWidth={active ? 2.25 : 1.75}
                         aria-hidden="true"
                       />
                       {badge ? (
                         <span
-                          className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.625rem] font-semibold leading-4 text-bg"
+                          className="absolute -right-2.5 -top-1.5 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.625rem] font-semibold leading-4 text-bg"
                           aria-label={`${badge} non lu${badge > 1 ? "s" : ""}`}
                         >
                           {badge}
                         </span>
                       ) : null}
                     </span>
-                    {label}
+                    <span className="mt-1">{label}</span>
                   </button>
                 </li>
               );
@@ -2500,8 +2518,11 @@ const FUNNEL_STATUS_LABEL = { sent: "Envoyé", saved: "Enregistré", failed: "É
 function StatsPanel({ data, loading }: { data: AdminFunnelData | null; loading: boolean }) {
   if (!data) {
     return (
-      <div role="status" className="rounded-2xl bg-surface p-6 text-sm text-muted">
-        {loading ? "Chargement des statistiques…" : "Aucune donnée pour l’instant."}
+      <div role="tabpanel" id="admin-panel" aria-labelledby="admin-tab-stats" className="space-y-5">
+        <SpendPanel />
+        <div role="status" className="rounded-2xl bg-surface p-6 text-sm text-muted">
+          {loading ? "Chargement des statistiques…" : "Aucune donnée pour l’instant."}
+        </div>
       </div>
     );
   }

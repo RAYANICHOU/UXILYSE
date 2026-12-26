@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { isUnverifiableAbsence } from "@/lib/absence-claims";
 import { AuditInputSchema, type AuditInput } from "@/lib/audit-input";
 import {
   SCORE_KEYS,
@@ -37,6 +38,19 @@ import { fetch as undiciFetch, type Response as UndiciResponse } from "undici";
 const MAX_AUDIT_PAGES = 50;
 const MAX_CONCURRENT_PAGE_FETCHES = 6;
 const MAX_SCREENSHOT_BYTES = 2_500_000;
+/** Une capture pleine page est bien plus lourde qu'un écran : on tolère davantage avant de se rabattre. */
+const MAX_FULL_PAGE_SCREENSHOT_BYTES = 5_000_000;
+/** Total de texte transmis au modèle pour l'ensemble des pages, réparti entre elles. */
+const TOTAL_PAGE_TEXT_BUDGET = 40_000;
+const HOMEPAGE_TEXT_CHARS = 7_000;
+
+/** Part de texte accordée à chaque page : l'accueil d'abord, puis un partage égal du reste. */
+function pageTextBudget(index: number, pageCount: number) {
+  if (index === 0) return HOMEPAGE_TEXT_CHARS;
+  const others = Math.max(1, pageCount - 1);
+  const share = Math.floor((TOTAL_PAGE_TEXT_BUDGET - HOMEPAGE_TEXT_CHARS) / others);
+  return Math.max(400, Math.min(2_500, share));
+}
 const USER_AUDIT_UNAVAILABLE_MESSAGE =
   "L’analyse est temporairement indisponible. Réessayez dans quelques instants.";
 const USER_AUDIT_KEY_REJECTED_MESSAGE =
@@ -311,6 +325,7 @@ async function fetchImage(
   url: string,
   timeoutMs = 12_000,
   signal?: AbortSignal,
+  maxBytes = MAX_SCREENSHOT_BYTES,
 ): Promise<AuditImageInput | null> {
   let currentUrl = url;
   const dispatcher = createPublicNetworkAgent();
@@ -355,11 +370,11 @@ async function fetchImage(
       return null;
     }
     const contentLength = Number(response.headers.get("content-length"));
-    if (Number.isFinite(contentLength) && contentLength > MAX_SCREENSHOT_BYTES) {
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
       await response.body?.cancel();
       return null;
     }
-    const buffer = await readImageBuffer(response, MAX_SCREENSHOT_BYTES);
+    const buffer = await readImageBuffer(response, maxBytes);
     if (!buffer || buffer.byteLength < 3_000) return null;
     return { name: "capture-page.jpg", mime, dataBase64: buffer.toString("base64") };
   } catch {
@@ -372,17 +387,23 @@ async function fetchImage(
 async function captureWithMicrolink(
   url: string,
   signal: AbortSignal,
+  fullPage = false,
 ): Promise<AuditImageInput | null> {
-  const microlink = `https://api.microlink.io/?url=${encodeURIComponent(url)}&screenshot=true&meta=false&viewport.width=1280&viewport.height=900&waitForTimeout=1500`;
+  const microlink = `https://api.microlink.io/?url=${encodeURIComponent(url)}&screenshot=true&meta=false&viewport.width=1280&viewport.height=900&waitForTimeout=1500${fullPage ? "&screenshot.fullPage=true" : ""}`;
   try {
     const res = await fetch(microlink, {
-      signal: AbortSignal.any([AbortSignal.timeout(4500), signal]),
+      signal: AbortSignal.any([AbortSignal.timeout(fullPage ? 9000 : 4500), signal]),
     });
     if (res.ok) {
       const body = (await res.json()) as { data?: { screenshot?: { url?: string } } };
       const shot = body.data?.screenshot?.url;
       if (shot) {
-        const image = await fetchImage(shot, 4500, signal);
+        const image = await fetchImage(
+          shot,
+          fullPage ? 7000 : 4500,
+          signal,
+          fullPage ? MAX_FULL_PAGE_SCREENSHOT_BYTES : MAX_SCREENSHOT_BYTES,
+        );
         if (image) return image;
       }
     }
@@ -414,14 +435,25 @@ async function captureWithMshots(
 async function captureScreenshot(
   url: string,
   parentSignal?: AbortSignal,
+  fullPage = false,
 ): Promise<AuditImageInput | null> {
   const controller = new AbortController();
-  const deadline = setTimeout(() => controller.abort(), 6000);
+  const deadline = setTimeout(() => controller.abort(), fullPage ? 14_000 : 6000);
   const signal = parentSignal
     ? AbortSignal.any([controller.signal, parentSignal])
     : controller.signal;
-  const candidates = [captureWithMicrolink(url, signal), captureWithMshots(url, signal)];
   try {
+    if (fullPage) {
+      // Page entière d'abord (plus lente) ; l'écran visible sert de repli si elle échoue ou est trop lourde.
+      const fallback = captureWithMshots(url, signal);
+      const full = await captureWithMicrolink(url, signal, true);
+      console.info("[lumen] homepage capture", {
+        fullPage: Boolean(full),
+        bytes: full ? Buffer.byteLength(full.dataBase64, "base64") : 0,
+      });
+      return full ?? (await fallback);
+    }
+    const candidates = [captureWithMicrolink(url, signal), captureWithMshots(url, signal)];
     return await Promise.any(
       candidates.map((candidate) =>
         candidate.then((image) => {
@@ -458,6 +490,7 @@ Règles absolues :
 - Mentionne brièvement le type de site estimé dans le résumé du rapport seulement si les indices sont suffisamment clairs.
 - Évalue les éléments pertinents pour ce type de site : achat et livraison pour un e-commerce, découverte et comparaison d'offres pour une marketplace, activation et compréhension des fonctionnalités pour un SaaS ou une application, lecture et navigation éditoriale pour un média, mise en valeur des projets et contact pour un portfolio, accès aux informations et démarches pour un site institutionnel, prise de contact ou réservation pour un site de services.
 - Ne pénalise jamais l'absence d'un élément qui n'est pas attendu pour le type de site (par exemple, pas d'avis clients obligatoires sur un portfolio, pas de panier sur un site éditorial). La preuve sociale et la densité de contenu ne sont pertinentes que si elles aident réellement l'utilisateur à atteindre l'objectif du site.
+- Tu ne vois qu'un EXTRAIT du site : une capture de la première page (entière quand c'est précisé, sinon seulement le haut) et un extrait du texte de chaque page, jamais le site entier ni les interactions. N'affirme donc JAMAIS qu'un élément « manque », « est absent » ou « n'existe pas » (témoignages, tarifs, FAQ, contact, mentions, avis, page à propos, etc.) à partir de ce seul extrait : il peut exister plus bas ou sur une autre page. Une absence ne peut être signalée que si elle est visible sur la capture dans la zone du haut de page (hero, en-tête, navigation) ou établie par un repère factuel calculé. Sinon, range l'hypothèse dans "nonVerified", formulée comme « à vérifier ».
 - INTERDIT de parler de code, HTML, balises, meta, viewport, h1, alt, DOM, SEO technique, SERP. Aucun terme développeur.
 - Chaque finding exige 1 à 3 preuves dans "evidence", avec "source", "reference" et "excerpt". Pour "page_text", cite mot pour mot une phrase présente dans le contenu de la page et référence son URL exacte. Pour "objective_fact", copie mot pour mot un fait calculé côté serveur et référence son URL exacte. Pour "screenshot", référence exactement une capture nommée capture-1, capture-2, etc., et décris un détail réellement visible.
 - Ne produis jamais un finding sans preuve vérifiable. Si un élément ne peut pas être observé à partir du texte, des faits calculés ou des captures fournis, ne l'affirme pas et ajoute-le à "nonVerified".
@@ -494,6 +527,7 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
     scores[key] = clamp(Number(scoresRaw[key] ?? 0));
   }
   const str = (v: unknown, max: number) => String(v ?? "").slice(0, max);
+  const demotedClaims: string[] = [];
   const findings = Array.isArray(data.findings)
     ? data.findings
         .slice(0, 5)
@@ -516,6 +550,14 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
           const impact = str(row.impact, 500);
           const recommendation = str(row.recommendation, 500);
           if (!problem.trim() || !impact.trim() || !recommendation.trim()) return [];
+          const title = str(row.title ?? "Observation", 140) || "Observation";
+          const observation = str(row.observation, 800);
+          const location = str(row.location, 200);
+          // Une absence que rien ne prouve est retirée du rapport et rangée dans « à vérifier ».
+          if (isUnverifiableAbsence({ title, problem, observation, location, evidence })) {
+            demotedClaims.push(`À vérifier : ${title}`.slice(0, 240));
+            return [];
+          }
           return [
             {
               confidence,
@@ -551,7 +593,10 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
     scores,
     strengths: takeNonEmptyStrings(data.strengths, 6, 240),
     findings: orderedFindings,
-    nonVerified: collectNonVerified(data.nonVerified, evidenceSources.pages.length > 0),
+    nonVerified: collectNonVerified(
+      [...(Array.isArray(data.nonVerified) ? data.nonVerified : []), ...demotedClaims],
+      evidenceSources.pages.length > 0,
+    ),
     quickWins,
     source: "ai",
   };
@@ -967,10 +1012,11 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
     const fetchStartedAt = performance.now();
     const homepageCaptureStartedAt = performance.now();
     const screenshotController = new AbortController();
-    const screenshotDeadline = setTimeout(() => screenshotController.abort(), 8000);
+    const screenshotDeadline = setTimeout(() => screenshotController.abort(), 16_000);
     const homepageCapturePromise = captureScreenshot(
       parsedUrl.toString(),
       screenshotController.signal,
+      true,
     ).then((image) => ({
       image,
       durationMs: Math.round(performance.now() - homepageCaptureStartedAt),
@@ -1085,7 +1131,7 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
     visionImages.push(pageCapture.image);
     visionCaptures.push({
       id,
-      description: `capture automatique de ${new URL(pageCapture.url).pathname || "/"}`,
+      description: `capture automatique de ${new URL(pageCapture.url).pathname || "/"}${visionImages.length === 1 ? " (page entière quand elle a pu être obtenue)" : ""}`,
     });
   }
   for (const [index, image] of data.images.entries()) {
@@ -1114,7 +1160,7 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
           .map((page, index) => {
             const compactPage = {
               ...page,
-              textSample: page.textSample.slice(0, index === 0 ? 2200 : 900),
+              textSample: page.textSample.slice(0, pageTextBudget(index, pages.length)),
               internalLinks: [],
             };
             return `--- Page ${index + 1} · ${new URL(page.url).pathname || "/"} ---\n${formatSignals(compactPage)}`;
@@ -1138,6 +1184,9 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
         ? "Aucune capture automatique n'a pu être obtenue."
         : null,
     data.images.length ? `${data.images.length} capture(s) fournie(s) par l'utilisateur.` : null,
+    signals && signals.textSample.trim().length < 500
+      ? "Attention : très peu de texte a pu être lu sur cette page (elle est sans doute construite côté navigateur). Le texte fourni est incomplet : n'en déduis aucune absence de contenu ; appuie-toi surtout sur la capture."
+      : null,
     "N'invente aucun écran, contenu, fonctionnalité ou parcours qui n'apparaît pas dans les pages ou captures fournies. Si les preuves sont limitées, précise cette limite dans le résumé et les constats. L'audit du site doit synthétiser les pages fournies en un seul rapport, sans multiplier les appels au modèle.",
     "Produis uniquement le JSON demandé.",
   ]
