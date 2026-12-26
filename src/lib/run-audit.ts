@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { isUnverifiableAbsence } from "@/lib/absence-claims";
+import { redirectedToLogin } from "@/lib/login-redirect";
 import {
   AuditEngineError,
   causeForOpenRouterStatus,
@@ -46,6 +47,8 @@ const MAX_CONCURRENT_PAGE_FETCHES = 6;
 const MAX_SCREENSHOT_BYTES = 2_500_000;
 /** Une capture pleine page est bien plus lourde qu'un écran : on tolère davantage avant de se rabattre. */
 const MAX_FULL_PAGE_SCREENSHOT_BYTES = 5_000_000;
+/** Pages clés capturées en plus de l'accueil. */
+const SECONDARY_CAPTURE_COUNT = 3;
 /** Total de texte transmis au modèle pour l'ensemble des pages, réparti entre elles. */
 const TOTAL_PAGE_TEXT_BUDGET = 40_000;
 const HOMEPAGE_TEXT_CHARS = 7_000;
@@ -395,7 +398,7 @@ async function captureWithMicrolink(
   signal: AbortSignal,
   fullPage = false,
 ): Promise<AuditImageInput | null> {
-  const microlink = `https://api.microlink.io/?url=${encodeURIComponent(url)}&screenshot=true&meta=false&viewport.width=1280&viewport.height=900&waitForTimeout=1500${fullPage ? "&screenshot.fullPage=true" : ""}`;
+  const microlink = `https://api.microlink.io/?url=${encodeURIComponent(url)}&screenshot=true&meta=false&viewport.width=1280&viewport.height=900&waitForTimeout=1500${fullPage ? "&screenshot.fullPage=true&screenshot.type=jpeg" : ""}`;
   try {
     const res = await fetch(microlink, {
       signal: AbortSignal.any([AbortSignal.timeout(fullPage ? 9000 : 4500), signal]),
@@ -497,6 +500,7 @@ Règles absolues :
 - Évalue les éléments pertinents pour ce type de site : achat et livraison pour un e-commerce, découverte et comparaison d'offres pour une marketplace, activation et compréhension des fonctionnalités pour un SaaS ou une application, lecture et navigation éditoriale pour un média, mise en valeur des projets et contact pour un portfolio, accès aux informations et démarches pour un site institutionnel, prise de contact ou réservation pour un site de services.
 - Ne pénalise jamais l'absence d'un élément qui n'est pas attendu pour le type de site (par exemple, pas d'avis clients obligatoires sur un portfolio, pas de panier sur un site éditorial). La preuve sociale et la densité de contenu ne sont pertinentes que si elles aident réellement l'utilisateur à atteindre l'objectif du site.
 - Tu ne vois qu'un EXTRAIT du site : une capture de la première page (entière quand c'est précisé, sinon seulement le haut) et un extrait du texte de chaque page, jamais le site entier ni les interactions. N'affirme donc JAMAIS qu'un élément « manque », « est absent » ou « n'existe pas » (témoignages, tarifs, FAQ, contact, mentions, avis, page à propos, etc.) à partir de ce seul extrait : il peut exister plus bas ou sur une autre page. Une absence ne peut être signalée que si elle est visible sur la capture dans la zone du haut de page (hero, en-tête, navigation) ou établie par un repère factuel calculé. Sinon, range l'hypothèse dans "nonVerified", formulée comme « à vérifier ».
+- Une popup, un bandeau de cookies ou une fenêtre de consentement visible sur la capture n'est pas un défaut du site : ne la critique pas et ne juge pas le contenu qu'elle recouvre comme absent ou illisible. Évalue la page comme après la fermeture de cette fenêtre.
 - INTERDIT de parler de code, HTML, balises, meta, viewport, h1, alt, DOM, SEO technique, SERP. Aucun terme développeur.
 - Chaque finding exige 1 à 3 preuves dans "evidence", avec "source", "reference" et "excerpt". Pour "page_text", cite mot pour mot une phrase présente dans le contenu de la page et référence son URL exacte. Pour "objective_fact", copie mot pour mot un fait calculé côté serveur et référence son URL exacte. Pour "screenshot", référence exactement une capture nommée capture-1, capture-2, etc., et décris un détail réellement visible.
 - Ne produis jamais un finding sans preuve vérifiable. Si un élément ne peut pas être observé à partir du texte, des faits calculés ou des captures fournis, ne l'affirme pas et ajoute-le à "nonVerified".
@@ -644,10 +648,13 @@ async function askOpenRouter(
   evidenceSources: AuditEvidenceSources,
 ): Promise<AuditReport> {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-  const primaryModel = "nvidia/nemotron-3.5-super-vl:free";
+  const DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free";
+  // Modèle principal : OPENROUTER_MODEL (côté serveur) permet de passer à un modèle payant sans modifier le code.
+  const primaryModel = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_MODEL;
   // Modèle de secours (payant, très peu coûteux) utilisé quand le modèle gratuit est en panne.
   const fallbackModel = process.env.OPENROUTER_FALLBACK_MODEL?.trim() || "qwen/qwen4-35b-a3b";
   const FALLBACK_STATUSES = new Set([404, 429, 502, 503, 504]);
+  const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
   let model = primaryModel;
   if (!apiKey) {
     throw new AuditEngineError("config_missing_key", "Le service d’analyse est indisponible.", {
@@ -670,8 +677,10 @@ async function askOpenRouter(
         JSON.stringify({
           model: modelId,
           temperature: completionAttempt === 0 ? 0.3 : 0,
-          max_tokens: completionAttempt === 0 ? 4500 : 7000,
-          ...(modelId === primaryModel ? { reasoning: { effort: "none" } } : {}),
+          max_tokens: completionAttempt === 0 ? 6500 : 10_000,
+          ...(modelId === DEFAULT_MODEL || /qwen/i.test(modelId)
+            ? { reasoning: { effort: "none" } }
+            : {}),
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
             { role: "user", content },
@@ -695,13 +704,19 @@ async function askOpenRouter(
           signal: AbortSignal.timeout(95_000),
           body: requestBody,
         });
-        if (res.status !== 503 || unavailableAttempt > 0) break;
+        // Erreurs passagères d'OpenRouter ou du fournisseur : deux nouvelles tentatives rapides.
+        if (!TRANSIENT_STATUSES.has(res.status) || unavailableAttempt >= 2) break;
 
         await res.body?.cancel();
-        await new Promise((resolve) => setTimeout(resolve, 1200));
+        await new Promise((resolve) => setTimeout(resolve, unavailableAttempt === 0 ? 1200 : 3000));
       }
 
-      if (!res.ok && model === primaryModel && FALLBACK_STATUSES.has(res.status)) {
+      if (
+        !res.ok &&
+        model === primaryModel &&
+        fallbackModel !== primaryModel &&
+        FALLBACK_STATUSES.has(res.status)
+      ) {
         console.warn(
           "[lumen] primary model unavailable, switching to fallback",
           res.status,
@@ -1070,26 +1085,18 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
       : [];
     const queuedPageUrls = new Set(pageUrls);
     const nextPageUrls = [...pageUrls];
-    let secondaryScreenshotPromise: Promise<{
-      image: AuditImageInput | null;
-      durationMs: number;
-    }> | null = null;
-    let secondaryScreenshotUrl: string | null = null;
+    // Pages clés (les premières retenues par la sélection) : captures lancées tout de suite, en parallèle.
+    const secondaryScreenshots = pageUrls.slice(0, SECONDARY_CAPTURE_COUNT).map((pageUrl) => {
+      const startedAt = performance.now();
+      return captureScreenshot(pageUrl, screenshotController.signal, true).then((image) => ({
+        url: pageUrl,
+        image,
+        durationMs: Math.round(performance.now() - startedAt),
+      }));
+    });
 
     while (nextPageUrls.length > 0 && pages.length < MAX_AUDIT_PAGES) {
       const batch = nextPageUrls.splice(0, MAX_CONCURRENT_PAGE_FETCHES);
-      const screenshotUrl = batch[0];
-      if (secondaryScreenshotPromise === null && screenshotUrl) {
-        secondaryScreenshotUrl = screenshotUrl;
-        const screenshotStartedAt = performance.now();
-        secondaryScreenshotPromise = captureScreenshot(
-          screenshotUrl,
-          screenshotController.signal,
-        ).then((image) => ({
-          image,
-          durationMs: Math.round(performance.now() - screenshotStartedAt),
-        }));
-      }
       const batchStartedAt = performance.now();
       const batchResults = await Promise.all(
         batch.map(async (pageUrl) => {
@@ -1121,15 +1128,15 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
       }
     }
 
-    const [homepageScreenshot, secondaryScreenshot] = await Promise.all([
+    const [homepageScreenshot, secondaryResults] = await Promise.all([
       homepageCapturePromise,
-      secondaryScreenshotPromise ?? Promise.resolve(null),
+      Promise.all(secondaryScreenshots),
     ]);
     clearTimeout(screenshotDeadline);
     screenshotController.abort();
     slowestScreenshotMs = Math.max(
       homepageScreenshot.durationMs,
-      secondaryScreenshot?.durationMs ?? 0,
+      ...secondaryResults.map((result) => result.durationMs),
     );
     if (homepageScreenshot.image) {
       pageCaptures.push({
@@ -1137,8 +1144,8 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
         image: homepageScreenshot.image,
       });
     }
-    if (secondaryScreenshot?.image && secondaryScreenshotUrl) {
-      pageCaptures.push({ url: secondaryScreenshotUrl, image: secondaryScreenshot.image });
+    for (const result of secondaryResults) {
+      if (result.image) pageCaptures.push({ url: result.url, image: result.image });
     }
     console.info("[lumen] audit preparation timings", {
       pageFetchMs,
@@ -1164,12 +1171,12 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
   const visionImages: AuditImageInput[] = [];
   const visionCaptures: { id: string; description: string }[] = [];
   for (const pageCapture of pageCaptures) {
-    if (visionImages.length >= 2) break;
+    if (visionImages.length >= 1 + SECONDARY_CAPTURE_COUNT) break;
     const id = `capture-${visionImages.length + 1}`;
     visionImages.push(pageCapture.image);
     visionCaptures.push({
       id,
-      description: `capture automatique de ${new URL(pageCapture.url).pathname || "/"}${visionImages.length === 1 ? " (page entière quand elle a pu être obtenue)" : ""}`,
+      description: `capture automatique de ${new URL(pageCapture.url).pathname || "/"} (page entière quand elle a pu être obtenue)`,
     });
   }
   for (const [index, image] of data.images.entries()) {
@@ -1185,6 +1192,17 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
       errorKind: "unreachable",
       error:
         "Le site ne peut pas être lu et aucune capture n'a pu être obtenue. Vérifiez l'adresse ou ajoutez une capture.",
+    };
+  }
+
+  // Le site renvoie vers une page de connexion : on n'audite pas un écran de login à la place du site.
+  const landing = pages[0];
+  if (parsedUrl && landing && redirectedToLogin(parsedUrl, landing.url)) {
+    return {
+      ok: false,
+      errorKind: "unreachable",
+      error:
+        "Cette adresse renvoie vers une page de connexion. Uxilyse n'analyse que les pages accessibles sans compte : indiquez une page publique du site.",
     };
   }
 
