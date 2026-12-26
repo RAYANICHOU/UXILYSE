@@ -8,7 +8,14 @@ import { toast } from "sonner";
 import { SubmitIconButton } from "@/components/ui/submit-icon-button";
 import { Input } from "@/components/ui/input";
 import { useAccountStore, type AccountUser } from "@/lib/account-store";
-import { checkAccountEmail, getAuthProviders, loginAccount, registerAccount } from "@/lib/accounts";
+import {
+  checkAccountEmail,
+  getAuthProviders,
+  loginAccount,
+  registerAccount,
+  requestPasswordReset,
+  resetPassword,
+} from "@/lib/accounts";
 import { claimLocalAudits } from "@/lib/claim-local";
 import { useAuditStore } from "@/lib/audit-store";
 import { haptic } from "@/lib/haptic";
@@ -60,11 +67,12 @@ export function AuthPanel({
 }) {
   const setUser = useAccountStore((s) => s.setUser);
   const hydrate = useAuditStore((s) => s.hydrate);
-  const [step, setStep] = useState<"email" | "password">("email");
+  const [step, setStep] = useState<"email" | "password" | "reset">("email");
   const [mode, setMode] = useState<"login" | "register">("register");
   const [socialOnly, setSocialOnly] = useState<"google" | "facebook" | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [providers, setProviders] = useState({ google: false, facebook: false });
@@ -100,6 +108,43 @@ export function AuthPanel({
     setStep("email");
     setSocialOnly(null);
     setPassword("");
+    setCode("");
+  }
+
+  /** Mot de passe oublié : envoie un code par e-mail puis ouvre l'étape de saisie du code. */
+  async function sendResetCode(stay = false) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await requestPasswordReset({ data: { email } });
+      setCode("");
+      setPassword("");
+      setShowPassword(false);
+      if (!stay) setStep("reset");
+      toast.success("Si un compte existe, un code vient d’être envoyé.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Action impossible. Réessayez.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitReset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { user } = await resetPassword({ data: { email, code, password } });
+      await claimLocalAudits();
+      setUser(user);
+      haptic();
+      toast.success("Mot de passe modifié, vous êtes connecté");
+      onSuccess?.(user);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Action impossible. Réessayez.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -168,7 +213,85 @@ export function AuthPanel({
               Ce compte a été créé avec {socialOnly === "google" ? "Google" : "Facebook"}. Utilisez
               l'icône {socialOnly === "google" ? "Google" : "Facebook"} ci-dessous.
             </p>
-          ) : null}
+          ) : (
+            <p className="-mt-1 text-caption text-subtle">
+              Déjà inscrit ou nouveau, on vous guide à l’étape suivante.
+            </p>
+          )}
+        </form>
+      ) : step === "reset" ? (
+        <form onSubmit={submitReset} className="rise-in grid gap-5">
+          <div className="flex items-center gap-2 rounded-2xl bg-wash py-2 pl-4 pr-2 text-sm">
+            <span className="min-w-0 flex-1 truncate text-ink">{email}</span>
+            <button
+              type="button"
+              onClick={backToEmail}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-pill px-3 text-caption font-medium text-muted transition-colors active:scale-95 [@media(hover:hover)]:hover:text-ink"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Modifier
+            </button>
+          </div>
+          <p role="status" className="-mb-1 text-sm leading-relaxed text-muted">
+            Si un compte existe avec cet e-mail, un code à 6 chiffres vient d’y être envoyé. Il est
+            valable 15 minutes.
+          </p>
+          <label className="grid gap-2 text-sm font-medium text-ink">
+            Code reçu par e-mail
+            <Input
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              required
+              maxLength={6}
+              placeholder="123456"
+              className="tracking-[0.3em]"
+            />
+          </label>
+          <label className="grid gap-2 text-sm font-medium text-ink">
+            Nouveau mot de passe
+            <span className="relative block">
+              <Input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="new-password"
+                required
+                minLength={8}
+                maxLength={256}
+                className="pr-24"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((current) => !current)}
+                aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                aria-pressed={showPassword}
+                className={`absolute top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-muted transition-[color,right] duration-200 active:scale-95 [@media(hover:hover)]:hover:text-ink ${password === "" || code.length < 6 ? "right-1" : "right-12"}`}
+              >
+                {showPassword ? (
+                  <EyeOff key="off" className="icon-swap size-[18px]" />
+                ) : (
+                  <Eye key="on" className="icon-swap size-[18px]" />
+                )}
+              </button>
+              <SubmitIconButton
+                label="Changer le mot de passe"
+                visible={code.length === 6 && password.length >= 8}
+                loading={busy}
+              />
+            </span>
+            <span className="text-caption font-normal text-subtle">8 caractères minimum.</span>
+          </label>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void sendResetCode(true)}
+            className="justify-self-start text-caption font-medium text-muted underline-offset-4 transition-colors hover:underline disabled:opacity-60 [@media(hover:hover)]:hover:text-ink"
+          >
+            Renvoyer le code
+          </button>
         </form>
       ) : (
         <form onSubmit={submit} className="rise-in grid gap-5">
@@ -183,6 +306,11 @@ export function AuthPanel({
               Modifier
             </button>
           </div>
+          <p role="status" className="-mb-1 text-sm leading-relaxed text-muted">
+            {mode === "login"
+              ? "Content de vous revoir : entrez votre mot de passe pour vous connecter."
+              : "Aucun compte avec cet e-mail : choisissez un mot de passe pour en créer un."}
+          </p>
           <label className="grid gap-2 text-sm font-medium text-ink">
             {mode === "login" ? "Mot de passe" : "Créez un mot de passe"}
             <span className="relative block">
@@ -217,11 +345,19 @@ export function AuthPanel({
               />
             </span>
             {mode === "register" ? (
-              <span className="text-caption font-normal text-subtle">
-                Première visite : votre compte sera créé. 8 caractères minimum.
-              </span>
+              <span className="text-caption font-normal text-subtle">8 caractères minimum.</span>
             ) : null}
           </label>
+          {mode === "login" ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void sendResetCode()}
+              className="-mt-2 justify-self-start text-caption font-medium text-muted underline-offset-4 transition-colors hover:underline disabled:opacity-60 [@media(hover:hover)]:hover:text-ink"
+            >
+              Mot de passe oublié ?
+            </button>
+          ) : null}
         </form>
       )}
       {social.length > 0 ? (

@@ -17,6 +17,15 @@ const LoginSchema = z.object({
   email: EmailSchema,
   password: z.string().min(1).max(256),
 });
+const RequestResetSchema = z.object({ email: EmailSchema });
+const ResetPasswordSchema = z.object({
+  email: EmailSchema,
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Le code compte 6 chiffres."),
+  password: z.string().min(8, "Le mot de passe doit contenir au moins 8 caractères.").max(256),
+});
 const IdSchema = z.object({ id: z.string().trim().min(1).max(120) });
 const ClaimSchema = z.object({
   ids: z.array(z.string().trim().min(1).max(120)).max(20),
@@ -144,6 +153,77 @@ export const loginAccount = createServerFn({ method: "POST" })
     if (!record || !ok) throw new Error("E-mail ou mot de passe incorrect.");
     await startAccountSession(record.id);
     return { user: { id: record.id, email: record.email, name: record.name } };
+  });
+
+/**
+ * Mot de passe oublié, étape 1 : envoie un code à 6 chiffres par e-mail.
+ * La réponse est la même que l'adresse ait un compte ou non.
+ */
+export const requestPasswordReset = createServerFn({ method: "POST" })
+  .validator((input: unknown) => RequestResetSchema.parse(input))
+  .handler(async ({ data }) => {
+    await guard();
+    const { isMailConfigured, sendMail } = await import("./mailer.server");
+    if (!isMailConfigured()) {
+      throw new Error(
+        "L'envoi d'e-mails n'est pas disponible pour le moment. Écrivez-nous via « Nous contacter ».",
+      );
+    }
+    const sql = await getSql();
+    const { isRateLimited, PASSWORD_RESET_RULES } = await import("./rate-limit.server");
+    if (await isRateLimited(sql.query, PASSWORD_RESET_RULES)) {
+      throw new Error("Trop de demandes. Réessayez dans une heure.");
+    }
+    const email = data.email.trim().toLowerCase();
+    const [user] = await sql<{
+      id: string;
+    }>`select id from app_users where lower(email) = ${email}`;
+    if (user) {
+      const { issueResetCode, resetRecentlySent, RESET_CODE_MINUTES } =
+        await import("./reset-code");
+      if (!(await resetRecentlySent(sql.query, email))) {
+        const code = await issueResetCode(sql.query, email, process.env.ADMIN_SESSION_SECRET ?? "");
+        await sendMail({
+          to: email,
+          subject: "Votre code Uxilyse",
+          text: `Votre code pour choisir un nouveau mot de passe : ${code}\n\nIl est valable ${RESET_CODE_MINUTES} minutes et ne sert qu'une fois.\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message : votre mot de passe reste inchangé.\n\nUxilyse`,
+        });
+      }
+    }
+    return { sent: true };
+  });
+
+/** Mot de passe oublié, étape 2 : le code juste permet de choisir un nouveau mot de passe. */
+export const resetPassword = createServerFn({ method: "POST" })
+  .validator((input: unknown) => ResetPasswordSchema.parse(input))
+  .handler(async ({ data }) => {
+    await guard();
+    if (await limited()) throw new Error("Trop de tentatives. Réessayez dans 15 minutes.");
+    const sql = await getSql();
+    const email = data.email.trim().toLowerCase();
+    const { consumeResetCode } = await import("./reset-code");
+    const ok = await consumeResetCode(
+      sql.query,
+      email,
+      data.code,
+      process.env.ADMIN_SESSION_SECRET ?? "",
+    );
+    if (!ok) throw new Error("Code incorrect ou expiré. Demandez un nouveau code.");
+    const [user] = await sql<{ id: string; name: string }>`
+      select id, name from app_users where lower(email) = ${email}
+    `;
+    if (!user) throw new Error("Code incorrect ou expiré. Demandez un nouveau code.");
+    const { hashPassword, newSalt, startAccountSession } = await import("./account-session.server");
+    const salt = newSalt();
+    await sql`
+      update app_users
+      set password_hash = ${await hashPassword(data.password, salt)}, password_salt = ${salt}
+      where id = ${user.id}
+    `;
+    // Les anciennes sessions (peut-être celles d'une personne qui avait le mot de passe) sont révoquées.
+    await sql`delete from app_sessions where user_id = ${user.id}`;
+    await startAccountSession(user.id);
+    return { user: { id: user.id, email, name: user.name } };
   });
 
 export const logoutAccount = createServerFn({ method: "POST" }).handler(async () => {

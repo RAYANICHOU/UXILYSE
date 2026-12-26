@@ -60,7 +60,7 @@ export function AuthGate({
           <X className="size-5" />
         </button>
         <h2 id="auth-gate-title" className="pr-10 text-title font-medium tracking-tight text-ink">
-          Continuez avec un compte gratuit
+          Connectez-vous ou créez un compte gratuit
         </h2>
         <p className="mb-5 mt-2 text-sm leading-relaxed text-muted">
           Votre premier audit était offert. Un compte vous permet d’en lancer d’autres, de retrouver
