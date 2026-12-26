@@ -863,15 +863,18 @@
   }
 }
 
-/* Le U se trace, le point s'allume, puis le tout s'efface dans le même sens. */
+/* Le U se trace, le point s'allume, puis le tout s'efface dans le même sens, à la même vitesse.
+   Tracé et effacement durent autant (36 % chacun) ; un court temps de repos (88–100 %) sépare la
+   fin de l'effacement du nouveau tracé, pour que la reprise ne soit jamais brusque. */
 @keyframes analyze-trace {
   0% {
     stroke-dashoffset: 1;
   }
-  45%,
-  72% {
+  36%,
+  52% {
     stroke-dashoffset: 0;
   }
+  88%,
   100% {
     stroke-dashoffset: -1;
   }
@@ -879,12 +882,12 @@
 
 @keyframes analyze-dot {
   0%,
-  34% {
+  30% {
     opacity: 0;
     transform: scale(0.4);
   }
-  48%,
-  72% {
+  40%,
+  78% {
     opacity: 1;
     transform: scale(1);
   }
@@ -897,13 +900,13 @@
 
 .analyze-trace {
   stroke-dasharray: 1 2;
-  animation: analyze-trace 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  animation: analyze-trace 3.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
 .analyze-dot {
   transform-box: fill-box;
   transform-origin: center;
-  animation: analyze-dot 3.2s var(--ease-out) infinite;
+  animation: analyze-dot 3.6s var(--ease-out) infinite;
 }
 
 .analyze-step-in {

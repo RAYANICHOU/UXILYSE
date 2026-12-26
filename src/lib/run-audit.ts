@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { isUnverifiableAbsence } from "@/lib/absence-claims";
+import { isInvisibleTechnicalFinding } from "@/lib/technical-claims";
 import { redirectedToLogin } from "@/lib/login-redirect";
 import {
   AuditEngineError,
@@ -501,6 +502,8 @@ Règles absolues :
 - Ne pénalise jamais l'absence d'un élément qui n'est pas attendu pour le type de site (par exemple, pas d'avis clients obligatoires sur un portfolio, pas de panier sur un site éditorial). La preuve sociale et la densité de contenu ne sont pertinentes que si elles aident réellement l'utilisateur à atteindre l'objectif du site.
 - Tu ne vois qu'un EXTRAIT du site : une capture de la première page (entière quand c'est précisé, sinon seulement le haut) et un extrait du texte de chaque page, jamais le site entier ni les interactions. N'affirme donc JAMAIS qu'un élément « manque », « est absent » ou « n'existe pas » (témoignages, tarifs, FAQ, contact, mentions, avis, page à propos, etc.) à partir de ce seul extrait : il peut exister plus bas ou sur une autre page. Une absence ne peut être signalée que si elle est visible sur la capture dans la zone du haut de page (hero, en-tête, navigation) ou établie par un repère factuel calculé. Sinon, range l'hypothèse dans "nonVerified", formulée comme « à vérifier ».
 - Une popup, un bandeau de cookies ou une fenêtre de consentement visible sur la capture n'est pas un défaut du site : ne la critique pas et ne juge pas le contenu qu'elle recouvre comme absent ou illisible. Évalue la page comme après la fermeture de cette fenêtre.
+- Ne signale qu'un problème qu'un visiteur perçoit en utilisant la page (ce qu'il voit, lit, clique). Tout ce qui n'existe que dans la structure ou le texte brut de la page sans apparaître à l'écran (code, balises, scripts, texte masqué, caractères techniques) n'est PAS un constat : ne le mentionne pas, sauf si une capture le montre clairement. Une observation « vraie » mais invisible ou anecdotique pour l'utilisateur est à écarter ; garde les constats qui changent réellement la compréhension ou l'action.
+- Ne produis AUCUN constat sur le texte alternatif des images, les balises, les titres H1/H2, les attributs d'accessibilité (aria, étiquettes de lecteur d'écran), le référencement, les métadonnées, la langue déclarée, l'indication d'affichage mobile ou toute notion de structure interne : un visiteur ne les voit pas. Ignore ces lignes des repères factuels pour tes constats. Limite-toi à ce qui se voit et se lit à l'écran (lisibilité, contraste, hiérarchie visuelle, clarté des textes et des boutons, parcours).
 - INTERDIT de parler de code, HTML, balises, meta, viewport, h1, alt, DOM, SEO technique, SERP. Aucun terme développeur.
 - Chaque finding exige 1 à 3 preuves dans "evidence", avec "source", "reference" et "excerpt". Pour "page_text", cite mot pour mot une phrase présente dans le contenu de la page et référence son URL exacte. Pour "objective_fact", copie mot pour mot un fait calculé côté serveur et référence son URL exacte. Pour "screenshot", référence exactement une capture nommée capture-1, capture-2, etc., et décris un détail réellement visible.
 - Ne produis jamais un finding sans preuve vérifiable. Si un élément ne peut pas être observé à partir du texte, des faits calculés ou des captures fournis, ne l'affirme pas et ajoute-le à "nonVerified".
@@ -563,6 +566,10 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
           const title = str(row.title ?? "Observation", 140) || "Observation";
           const observation = str(row.observation, 800);
           const location = str(row.location, 200);
+          // Un « problème de code » que nulle capture ne montre n'est pas perceptible par un visiteur.
+          if (isInvisibleTechnicalFinding({ title, problem, observation, location, evidence })) {
+            return [];
+          }
           // Une absence que rien ne prouve est retirée du rapport et rangée dans « à vérifier ».
           if (isUnverifiableAbsence({ title, problem, observation, location, evidence })) {
             demotedClaims.push(`À vérifier : ${title}`.slice(0, 240));
