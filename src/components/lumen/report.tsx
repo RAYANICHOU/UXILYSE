@@ -306,11 +306,6 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
   const account = useAccountStore((s) => s.user);
   const accountLoaded = useAccountStore((s) => s.loaded);
   const [copied, setCopied] = useState(false);
-  const [scoresOpen, setScoresOpen] = useState(false);
-
-  useEffect(() => {
-    setScoresOpen(false);
-  }, [current?.id]);
 
   // Mesure : rapport consulté, puis lu jusqu'en bas (une seule fois par rapport affiché).
   const currentId = current?.id;
@@ -703,33 +698,21 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
         </section>
       ) : null}
 
-      <section className="report-scores mt-10 overflow-hidden rounded-xl border border-line/70 bg-surface">
-        <button
-          type="button"
-          onClick={() => setScoresOpen((open) => !open)}
-          aria-expanded={scoresOpen}
-          className="flex min-h-14 w-full items-center justify-between gap-4 px-5 text-left hover:bg-wash/50"
-        >
-          <span>
-            <span className="block text-sm font-medium text-ink">Détail des scores</span>
-            <span className="mt-0.5 block text-xs text-subtle">
-              {hasSite ? "Par critère · synthèse du site" : "Par critère · sur 100"}
-            </span>
-          </span>
-          <ChevronDown
-            className={cn("size-4 text-subtle transition-transform", scoresOpen && "rotate-180")}
-          />
-        </button>
-        <ul
-          className={cn(
-            "grid grid-cols-2 gap-3 border-t border-line/70 p-5 sm:grid-cols-5",
-            !scoresOpen && "hidden",
-          )}
-        >
+      <section className="report-scores mt-10" aria-labelledby="scores-heading">
+        <h2 id="scores-heading" className="text-sm font-medium text-ink">
+          Détail des scores
+        </h2>
+        <p className="mt-0.5 text-xs text-subtle">
+          {hasSite ? "Par critère · synthèse du site" : "Par critère · sur 100"}
+        </p>
+        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
           {scoreKeysOf(report.scores).map((key) => (
-            <li key={key} className="rounded-lg bg-wash/55 px-3 py-3 sm:px-4">
+            <li
+              key={key}
+              className="flex flex-col justify-between gap-2 rounded-xl border border-line/70 bg-surface px-3 py-3 shadow-border sm:px-4"
+            >
               <p className="text-xs leading-snug text-muted">{SCORE_LABELS[key]}</p>
-              <p className="mt-2 text-lg font-medium tabular-nums text-ink">
+              <p className="text-lg font-medium tabular-nums text-ink">
                 {report.scores[key]}
                 <span className="ml-1 text-xs font-normal text-subtle">/100</span>
               </p>
