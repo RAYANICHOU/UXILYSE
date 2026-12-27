@@ -1347,12 +1347,7 @@ html::-webkit-scrollbar {
   }
 
   html {
-    background:
-      radial-gradient(60% 55% at 100% 0%, rgb(226 215 252 / 85%), transparent 70%),
-      radial-gradient(55% 50% at 0% 100%, rgb(253 226 240 / 80%), transparent 70%),
-      linear-gradient(rgb(120 100 170 / 9%) 0.2mm, transparent 0.2mm) 0 0 / 8mm 8mm,
-      linear-gradient(90deg, rgb(120 100 170 / 9%) 0.2mm, transparent 0.2mm) 0 0 / 8mm 8mm,
-      #fdfcff !important;
+    background: #fff !important;
   }
 
   body,
@@ -1370,27 +1365,8 @@ html::-webkit-scrollbar {
       sans-serif !important;
   }
 
-  /* Repères d'angle répétés sur chaque page. */
-  .pdf-report::before {
-    position: fixed;
-    inset: 5mm;
-    z-index: -1;
-    background:
-      linear-gradient(#a59cb8, #a59cb8) top left / 4mm 0.2mm no-repeat,
-      linear-gradient(#a59cb8, #a59cb8) top left / 0.2mm 4mm no-repeat,
-      linear-gradient(#a59cb8, #a59cb8) top right / 4mm 0.2mm no-repeat,
-      linear-gradient(#a59cb8, #a59cb8) top right / 0.2mm 4mm no-repeat,
-      linear-gradient(#a59cb8, #a59cb8) bottom left / 4mm 0.2mm no-repeat,
-      linear-gradient(#a59cb8, #a59cb8) bottom left / 0.2mm 4mm no-repeat,
-      linear-gradient(#a59cb8, #a59cb8) bottom right / 4mm 0.2mm no-repeat,
-      linear-gradient(#a59cb8, #a59cb8) bottom right / 0.2mm 4mm no-repeat;
-    content: "";
-    pointer-events: none;
-  }
-
   .pdf-header {
     padding: 3mm 0 0;
-    border-top: 0.5mm solid #1b1426;
     border-bottom: 0;
   }
 
@@ -1450,17 +1426,12 @@ html::-webkit-scrollbar {
     color: #6f6683;
   }
 
-  .pdf-verdict {
-    border-left: 0.8mm solid #6a3de8;
-  }
-
   .pdf-section-heading h2 {
     letter-spacing: -0.035em;
   }
 
   .pdf-score-card {
-    border: 0.3mm solid #f6d9b5;
-    background: #fff2e4 !important;
+    background: #f7f6fa !important;
   }
 
   .pdf-score-value {
@@ -1468,7 +1439,7 @@ html::-webkit-scrollbar {
   }
 
   .pdf-score-meter {
-    background: #f3dfc7 !important;
+    background: #e6e3ee !important;
   }
 
   .pdf-score-meter span {
@@ -1485,8 +1456,7 @@ html::-webkit-scrollbar {
   .pdf-score-breakdown li,
   .pdf-finding,
   .pdf-actions li {
-    border-color: #e3dcef;
-    background: rgb(255 255 255 / 72%) !important;
+    background: #f7f6fa !important;
   }
 
   .pdf-score-breakdown li span {
@@ -1529,8 +1499,7 @@ html::-webkit-scrollbar {
   }
 
   .pdf-recommendation {
-    border-left: 0.7mm solid #6a3de8;
-    background: #f4efff !important;
+    background: #f1edfb !important;
   }
 
   .pdf-actions li span {
@@ -1539,13 +1508,25 @@ html::-webkit-scrollbar {
   }
 
   .pdf-strengths li {
-    border-left-color: #6a3de8;
-    background: #f7f3ff !important;
+    background: #f1edfb !important;
   }
 
   .pdf-footer {
-    border-top: 0.3mm solid #d9d1e8;
     color: #6f6683;
     font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
+  }
+
+  /* Aucun trait : les blocs se distinguent par un fond doux, pas par un filet. */
+  .pdf-report,
+  .pdf-report * {
+    border: 0 !important;
+    box-shadow: none !important;
+    outline: 0 !important;
+  }
+
+  .pdf-verdict,
+  .pdf-recommendation,
+  .pdf-strengths li {
+    padding-left: 3mm;
   }
 }
