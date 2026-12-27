@@ -829,14 +829,13 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
       </section>
 
       {report.strengths.length > 0 ? (
-        <details className="group mt-10 overflow-hidden rounded-xl border border-line/70 bg-surface">
-          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-5 text-sm font-medium text-ink marker:hidden hover:bg-wash/50 [&::-webkit-details-marker]:hidden">
-            Points forts
-            <span className="flex items-center gap-2 text-xs font-normal text-subtle">
+        <section className="mt-10 overflow-hidden rounded-xl border border-line/70 bg-surface">
+          <div className="flex min-h-14 items-center justify-between gap-4 px-5">
+            <h2 className="text-sm font-medium text-ink">Points forts</h2>
+            <span className="text-xs font-normal text-subtle">
               {report.strengths.length} réussites
-              <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
             </span>
-          </summary>
+          </div>
           <ul className="border-t border-line/70 px-5">
             {report.strengths.map((item, index) => (
               <li
@@ -848,7 +847,7 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
               </li>
             ))}
           </ul>
-        </details>
+        </section>
       ) : null}
 
       {canEmail && current.serverId ? (

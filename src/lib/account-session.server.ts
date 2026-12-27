@@ -63,11 +63,17 @@ export async function startAccountSession(userId: string) {
 
 export async function endAccountSession() {
   const token = getCookie(ACCOUNT_COOKIE);
+  // Le cookie « __Host- » n'est effaçable que si l'en-tête d'expiration porte aussi Secure :
+  // on l'efface d'abord, pour qu'une erreur en base ne laisse pas le cookie en place.
+  deleteCookie(ACCOUNT_COOKIE, { path: "/", httpOnly: true, secure: true, sameSite: "lax" });
   if (token) {
-    const sql = await getSql();
-    await sql`delete from app_sessions where token_hash = ${tokenHash(token)}`;
+    try {
+      const sql = await getSql();
+      await sql`delete from app_sessions where token_hash = ${tokenHash(token)}`;
+    } catch (error) {
+      console.error("Suppression de la session impossible", error);
+    }
   }
-  deleteCookie(ACCOUNT_COOKIE, { path: "/" });
 }
 
 /** Utilisateur connecté pour la requête courante, ou null. Ne lève jamais d'erreur. */
