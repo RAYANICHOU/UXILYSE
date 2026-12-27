@@ -305,7 +305,6 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
   const current = useAuditStore((s) => s.current);
   const account = useAccountStore((s) => s.user);
   const accountLoaded = useAccountStore((s) => s.loaded);
-  const screenshotUrl = useAuditStore((s) => s.screenshotUrl);
   const [copied, setCopied] = useState(false);
   const [scoresOpen, setScoresOpen] = useState(false);
 
@@ -345,7 +344,6 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
   );
   const findingGroups = groupFindingsByTheme(ordered);
   const { date, host } = formatReport(url, createdAt);
-  const desktopPreview = screenshotUrl;
   const copiedReport = { ...report, findings: ordered };
   const canEmail = !readOnly && Boolean(current.serverId);
   const criticalCount = ordered.filter((finding) => finding.severity === "critical").length;
@@ -438,13 +436,6 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
             </p>
           </aside>
         </section>
-
-        {desktopPreview ? (
-          <figure className="pdf-preview">
-            <figcaption>Aperçu de l’interface analysée</figcaption>
-            <img src={desktopPreview} alt={`Capture de ${report.productName}`} />
-          </figure>
-        ) : null}
 
         <section className="pdf-score-breakdown">
           <div className="pdf-section-heading">
@@ -710,18 +701,6 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
             ))}
           </ol>
         </section>
-      ) : null}
-
-      {desktopPreview ? (
-        <div className="mt-12 overflow-hidden rounded-xl border border-line/70 bg-wash shadow-border">
-          <img
-            src={desktopPreview}
-            alt={`Aperçu de ${report.productName}`}
-            loading="lazy"
-            decoding="async"
-            className="max-h-[480px] w-full object-contain object-top"
-          />
-        </div>
       ) : null}
 
       <section className="report-scores mt-10 overflow-hidden rounded-xl border border-line/70 bg-surface">

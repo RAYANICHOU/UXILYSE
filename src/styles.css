@@ -1516,6 +1516,26 @@ html::-webkit-scrollbar {
     font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
   }
 
+  /* Aperçu du site : pleine largeur, recadré sur le haut de la page. */
+  .pdf-preview {
+    display: block;
+    padding: 0;
+    overflow: hidden;
+    background: transparent !important;
+  }
+
+  .pdf-preview figcaption {
+    display: none;
+  }
+
+  .pdf-preview img {
+    width: 100%;
+    max-width: none;
+    height: 62mm;
+    object-fit: cover;
+    object-position: top center;
+  }
+
   /* Aucun trait : les blocs se distinguent par un fond doux, pas par un filet. */
   .pdf-report,
   .pdf-report * {
