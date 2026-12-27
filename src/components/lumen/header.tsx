@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { LumenLogo, LumenMark } from "@/components/lumen/mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { logoutAccount } from "@/lib/accounts";
 import { useAccountStore } from "@/lib/account-store";
 import { useAuditStore } from "@/lib/audit-store";
 
@@ -19,6 +20,7 @@ export function Header() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const account = useAccountStore((s) => s.user);
   const refreshAccount = useAccountStore((s) => s.refresh);
+  const setAccount = useAccountStore((s) => s.setUser);
   const [menuOpen, setMenuOpen] = useState(false);
   const showNewAudit = phase === "report" && pathname === "/";
   const showAuditLink = showNewAudit || pathname !== "/";
@@ -70,6 +72,17 @@ export function Header() {
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   }, []);
+
+  async function signOut() {
+    setMenuOpen(false);
+    try {
+      await logoutAccount();
+      setAccount(null);
+      toast.success("Vous êtes déconnecté");
+    } catch {
+      toast.error("Déconnexion impossible. Réessayez.");
+    }
+  }
 
   const bar =
     "absolute left-0 h-[1.75px] w-full rounded-full bg-current transition-all duration-300 ease-[var(--ease-out)]";
@@ -221,9 +234,26 @@ export function Header() {
                 </Link>
               </li>
             ))}
+            {account ? (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  style={delay(links.length)}
+                  className={`${row} w-full`}
+                >
+                  <span className="flex items-baseline gap-3">
+                    <span className="font-sans text-sm tracking-normal text-white/40">
+                      {String(links.length + 1).padStart(2, "0")}
+                    </span>
+                    Se déconnecter
+                  </span>
+                </button>
+              </li>
+            ) : null}
           </ul>
           <p
-            style={delay(links.length)}
+            style={delay(links.length + 1)}
             className="menu-item relative mt-auto font-display text-title leading-tight tracking-tight text-white/90"
           >
             Évaluez.

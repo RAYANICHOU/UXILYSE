@@ -150,13 +150,13 @@ function History({ name, email }: { name: string; email: string }) {
           <p className="mt-2 truncate text-sm text-muted">{email}</p>
         </div>
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
           onClick={() => void signOut()}
           className="shrink-0 gap-1.5"
         >
           <LogOut className="size-3.5" />
-          Quitter
+          Se déconnecter
         </Button>
       </div>
 
