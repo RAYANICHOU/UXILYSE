@@ -10,7 +10,6 @@ import { toast } from "sonner";
 import { LumenLogo, LumenMark } from "@/components/lumen/mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { logoutAccount } from "@/lib/accounts";
 import { useAccountStore } from "@/lib/account-store";
 import { useAuditStore } from "@/lib/audit-store";
 
@@ -20,7 +19,6 @@ export function Header() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const account = useAccountStore((s) => s.user);
   const refreshAccount = useAccountStore((s) => s.refresh);
-  const setAccount = useAccountStore((s) => s.setUser);
   const [menuOpen, setMenuOpen] = useState(false);
   const showNewAudit = phase === "report" && pathname === "/";
   const showAuditLink = showNewAudit || pathname !== "/";
@@ -75,13 +73,8 @@ export function Header() {
 
   async function signOut() {
     setMenuOpen(false);
-    try {
-      await logoutAccount();
-      setAccount(null);
-      toast.success("Vous êtes déconnecté");
-    } catch {
-      toast.error("Déconnexion impossible. Réessayez.");
-    }
+    if (await useAccountStore.getState().signOut()) toast.success("Vous êtes déconnecté");
+    else toast.error("Déconnexion impossible. Réessayez.");
   }
 
   const bar =

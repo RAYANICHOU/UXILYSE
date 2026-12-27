@@ -4,17 +4,18 @@
  */
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDownRight, ArrowUpRight, ChevronRight, LogOut, Minus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AuthPanel } from "@/components/lumen/auth-panel";
 import { Header } from "@/components/lumen/header";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useAccountStore } from "@/lib/account-store";
 import {
   deleteMyAudit,
   getMyAudit,
   listMyAudits,
-  logoutAccount,
+  updateMyProfile,
   type AccountAuditItem,
 } from "@/lib/accounts";
 import { useAuditStore } from "@/lib/audit-store";
@@ -42,7 +43,10 @@ function AccountPage() {
         {!loaded ? (
           <div className="h-64 animate-pulse rounded-2xl bg-wash" aria-hidden="true" />
         ) : user ? (
-          <History name={user.name} email={user.email} />
+          <>
+            {user.profession ? null : <ProfileCard name={user.name} />}
+            <History name={user.name} email={user.email} />
+          </>
         ) : (
           <AuthForm />
         )}
@@ -88,9 +92,73 @@ function trendsById(items: AccountAuditItem[]) {
   return trends;
 }
 
+/** Invite à compléter le profil quand la profession manque (anciens comptes, Google, Facebook). */
+function ProfileCard({ name }: { name: string }) {
+  const setUser = useAccountStore((s) => s.setUser);
+  const [fullName, setFullName] = useState(name);
+  const [profession, setProfession] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { user } = await updateMyProfile({ data: { name: fullName, profession } });
+      setUser(user);
+      toast.success("Profil enregistré");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Enregistrement impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={save}
+      className="mb-10 grid gap-4 rounded-2xl border border-line/70 bg-surface p-5 shadow-border sm:grid-cols-2"
+    >
+      <div className="sm:col-span-2">
+        <h2 className="font-medium text-ink">Complétez votre profil</h2>
+        <p className="mt-1 text-sm text-muted">
+          Votre nom et votre profession nous aident à adapter les audits à votre réalité.
+        </p>
+      </div>
+      <label className="grid gap-2 text-sm font-medium text-ink">
+        Nom complet
+        <Input
+          value={fullName}
+          onChange={(event) => setFullName(event.target.value)}
+          autoComplete="name"
+          required
+          minLength={2}
+          maxLength={80}
+        />
+      </label>
+      <label className="grid gap-2 text-sm font-medium text-ink">
+        Profession
+        <Input
+          value={profession}
+          onChange={(event) => setProfession(event.target.value)}
+          autoComplete="organization-title"
+          placeholder="Ex. : designer, étudiant"
+          required
+          minLength={2}
+          maxLength={80}
+        />
+      </label>
+      <div className="sm:col-span-2">
+        <Button type="submit" size="sm" disabled={busy}>
+          {busy ? "Enregistrement…" : "Enregistrer"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function History({ name, email }: { name: string; email: string }) {
   const navigate = useNavigate();
-  const setUser = useAccountStore((s) => s.setUser);
   const openRecord = useAuditStore((s) => s.openRecord);
   const [items, setItems] = useState<AccountAuditItem[] | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
@@ -134,9 +202,8 @@ function History({ name, email }: { name: string; email: string }) {
   }
 
   async function signOut() {
-    await logoutAccount();
-    setUser(null);
-    toast.success("Vous êtes déconnecté");
+    if (await useAccountStore.getState().signOut()) toast.success("Vous êtes déconnecté");
+    else toast.error("Déconnexion impossible. Réessayez.");
   }
 
   return (

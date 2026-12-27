@@ -19,6 +19,7 @@ export async function isRateLimited(query: RateLimitQuery, rules: RateLimitRule[
   return limited;
 }
 
+export const FEEDBACK_RULES = [RATE_LIMITS.feedback];
 export const AUDIT_RULES = [RATE_LIMITS.auditShort, RATE_LIMITS.auditDaily];
 export const AUDIT_USER_RULES = [RATE_LIMITS.auditShortUser, RATE_LIMITS.auditDailyUser];
 

@@ -71,6 +71,8 @@ export function AuthPanel({
   const [mode, setMode] = useState<"login" | "register">("register");
   const [socialOnly, setSocialOnly] = useState<"google" | "facebook" | null>(null);
   const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [profession, setProfession] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -154,7 +156,7 @@ export function AuthPanel({
     try {
       const { user } =
         mode === "register"
-          ? await registerAccount({ data: { email, password } })
+          ? await registerAccount({ data: { email, name: fullName, profession, password } })
           : await loginAccount({ data: { email, password } });
       await claimLocalAudits();
       if (mode === "register") track("account_created", { method: "email" });
@@ -309,8 +311,36 @@ export function AuthPanel({
           <p role="status" className="-mb-1 text-sm leading-relaxed text-muted">
             {mode === "login"
               ? "Content de vous revoir : entrez votre mot de passe pour vous connecter."
-              : "Aucun compte avec cet e-mail : choisissez un mot de passe pour en créer un."}
+              : "Aucun compte avec cet e-mail : dites-nous qui vous êtes et choisissez un mot de passe."}
           </p>
+          {mode === "register" ? (
+            <>
+              <label className="grid gap-2 text-sm font-medium text-ink">
+                Nom complet
+                <Input
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  autoComplete="name"
+                  autoFocus
+                  required
+                  minLength={2}
+                  maxLength={80}
+                />
+              </label>
+              <label className="grid gap-2 text-sm font-medium text-ink">
+                Profession
+                <Input
+                  value={profession}
+                  onChange={(event) => setProfession(event.target.value)}
+                  autoComplete="organization-title"
+                  placeholder="Ex. : designer, directrice marketing, étudiant"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                />
+              </label>
+            </>
+          ) : null}
           <label className="grid gap-2 text-sm font-medium text-ink">
             {mode === "login" ? "Mot de passe" : "Créez un mot de passe"}
             <span className="relative block">
@@ -319,7 +349,7 @@ export function AuthPanel({
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
-                autoFocus
+                autoFocus={mode === "login"}
                 required
                 minLength={mode === "register" ? 8 : 1}
                 maxLength={256}

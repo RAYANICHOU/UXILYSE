@@ -11,7 +11,13 @@ import { getSql } from "@/lib/db";
 const EmailSchema = z.email().max(320);
 const RegisterSchema = z.object({
   email: EmailSchema,
+  name: z.string().trim().min(2, "Indiquez votre nom.").max(80),
+  profession: z.string().trim().min(2, "Indiquez votre profession.").max(80),
   password: z.string().min(8, "Le mot de passe doit contenir au moins 8 caractères.").max(256),
+});
+const ProfileSchema = z.object({
+  name: z.string().trim().min(2, "Indiquez votre nom.").max(80),
+  profession: z.string().trim().min(2, "Indiquez votre profession.").max(80),
 });
 const LoginSchema = z.object({
   email: EmailSchema,
@@ -118,14 +124,15 @@ export const registerAccount = createServerFn({ method: "POST" })
     if (existing) throw new Error("Un compte existe déjà avec cet e-mail. Connectez-vous.");
 
     const id = crypto.randomUUID();
-    const name = displayNameFromEmail(email);
+    const name = data.name.replace(/\s+/g, " ").trim() || displayNameFromEmail(email);
+    const profession = data.profession.replace(/\s+/g, " ").trim();
     const salt = newSalt();
     await sql`
-      insert into app_users (id, email, name, password_hash, password_salt)
-      values (${id}, ${email}, ${name}, ${await hashPassword(data.password, salt)}, ${salt})
+      insert into app_users (id, email, name, profession, password_hash, password_salt)
+      values (${id}, ${email}, ${name}, ${profession}, ${await hashPassword(data.password, salt)}, ${salt})
     `;
     await startAccountSession(id);
-    return { user: { id, email, name } };
+    return { user: { id, email, name, profession } };
   });
 
 export const loginAccount = createServerFn({ method: "POST" })
@@ -140,10 +147,11 @@ export const loginAccount = createServerFn({ method: "POST" })
       id: string;
       email: string;
       name: string;
+      profession: string;
       password_hash: string;
       password_salt: string;
     }>`
-      select id, email, name, password_hash, password_salt
+      select id, email, name, profession, password_hash, password_salt
       from app_users where lower(email) = ${data.email.trim().toLowerCase()}
     `;
     // Même coût de calcul que le compte existe ou non, pour ne pas révéler les e-mails connus.
@@ -152,7 +160,14 @@ export const loginAccount = createServerFn({ method: "POST" })
       : (await hashPassword(data.password, "00000000000000000000000000000000"), false);
     if (!record || !ok) throw new Error("E-mail ou mot de passe incorrect.");
     await startAccountSession(record.id);
-    return { user: { id: record.id, email: record.email, name: record.name } };
+    return {
+      user: {
+        id: record.id,
+        email: record.email,
+        name: record.name,
+        profession: record.profession,
+      },
+    };
   });
 
 /**
@@ -209,8 +224,8 @@ export const resetPassword = createServerFn({ method: "POST" })
       process.env.ADMIN_SESSION_SECRET ?? "",
     );
     if (!ok) throw new Error("Code incorrect ou expiré. Demandez un nouveau code.");
-    const [user] = await sql<{ id: string; name: string }>`
-      select id, name from app_users where lower(email) = ${email}
+    const [user] = await sql<{ id: string; name: string; profession: string }>`
+      select id, name, profession from app_users where lower(email) = ${email}
     `;
     if (!user) throw new Error("Code incorrect ou expiré. Demandez un nouveau code.");
     const { hashPassword, newSalt, startAccountSession } = await import("./account-session.server");
@@ -223,7 +238,20 @@ export const resetPassword = createServerFn({ method: "POST" })
     // Les anciennes sessions (peut-être celles d'une personne qui avait le mot de passe) sont révoquées.
     await sql`delete from app_sessions where user_id = ${user.id}`;
     await startAccountSession(user.id);
-    return { user: { id: user.id, email, name: user.name } };
+    return { user: { id: user.id, email, name: user.name, profession: user.profession } };
+  });
+
+/** Complète ou corrige le nom et la profession du compte connecté. */
+export const updateMyProfile = createServerFn({ method: "POST" })
+  .validator((input: unknown) => ProfileSchema.parse(input))
+  .handler(async ({ data }) => {
+    await guard();
+    const user = await requireUser();
+    const sql = await getSql();
+    const name = data.name.replace(/\s+/g, " ").trim();
+    const profession = data.profession.replace(/\s+/g, " ").trim();
+    await sql`update app_users set name = ${name}, profession = ${profession} where id = ${user.id}`;
+    return { user: { id: user.id, email: user.email, name, profession } };
   });
 
 export const logoutAccount = createServerFn({ method: "POST" }).handler(async () => {

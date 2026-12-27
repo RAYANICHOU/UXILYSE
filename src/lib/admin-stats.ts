@@ -28,6 +28,7 @@ export const clearAdminStats = createServerFn({ method: "POST" })
     if (data.scope === "funnel" || data.scope === "all") {
       events = (await sql<{ id: string }>`delete from funnel_events returning id::text`).length;
     }
+    if (data.scope === "all") await sql`delete from feedback`;
     if (data.scope === "leads" || data.scope === "all") {
       leads = (await sql<{ id: string }>`delete from report_leads returning id`).length;
     }
@@ -75,3 +76,66 @@ export const deleteAdminMessage = createServerFn({ method: "POST" })
     `;
     return { deleted: deleted.length, unreadMessages: counts?.unread ?? 0 };
   });
+
+export type AdminFeedbackData = {
+  total: number;
+  average: number | null;
+  distribution: number[];
+  recent: {
+    id: string;
+    kind: "report" | "global";
+    rating: number;
+    comment: string;
+    url: string | null;
+    author: string | null;
+    createdAt: string;
+  }[];
+};
+
+/** Avis reçus : moyenne, répartition des notes et derniers commentaires. */
+export const getAdminFeedback = createServerFn({ method: "GET" }).handler(
+  async (): Promise<AdminFeedbackData> => {
+    await requireAdminSession();
+    const sql = await getSql();
+    const [stats] = await sql<{ total: number; average: number | null }>`
+      select count(*)::int as total, avg(rating)::float as average
+      from feedback where rating is not null
+    `;
+    const counts = await sql<{ rating: number; total: number }>`
+      select rating, count(*)::int as total from feedback
+      where rating is not null group by rating
+    `;
+    const recent = await sql<{
+      id: string;
+      kind: "report" | "global";
+      rating: number;
+      comment: string;
+      url: string | null;
+      author: string | null;
+      created_at: string;
+    }>`
+      select f.id, f.kind, f.rating, f.comment, a.url, u.name as author, f.created_at::text
+      from feedback f
+      left join audit_requests a on a.id = f.audit_id
+      left join app_users u on u.id = f.user_id
+      where f.rating is not null
+      order by f.created_at desc limit 30
+    `;
+    return {
+      total: stats?.total ?? 0,
+      average: stats?.average == null ? null : Math.round(stats.average * 10) / 10,
+      distribution: [1, 2, 3, 4, 5].map(
+        (rating) => counts.find((row) => row.rating === rating)?.total ?? 0,
+      ),
+      recent: recent.map((row) => ({
+        id: row.id,
+        kind: row.kind,
+        rating: row.rating,
+        comment: row.comment,
+        url: row.url,
+        author: row.author,
+        createdAt: row.created_at,
+      })),
+    };
+  },
+);

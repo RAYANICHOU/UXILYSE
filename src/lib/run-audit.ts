@@ -186,8 +186,20 @@ const AUDIT_JSON_SCHEMA = {
         },
       },
       nonVerified: { type: "array", items: { type: "string" } },
+      context: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          siteType: { type: "string" },
+          sector: { type: "string" },
+          audience: { type: "string" },
+          goal: { type: "string" },
+        },
+        required: ["siteType", "sector", "audience", "goal"],
+      },
     },
     required: [
+      "context",
       "productName",
       "score",
       "verdict",
@@ -509,6 +521,9 @@ Tu juges chaque interface sur EXACTEMENT ces 10 dimensions (le champ "scores" et
 9. visualDesign — Design visuel (UI) : le rendu est-il soigné et identifiable ? Choix et lisibilité de la typographie (familles, tailles, graisses, interlignes), harmonie de la palette et usage mesuré de la couleur d'accent, qualité et cohérence des images, illustrations et icônes, finition des détails (arrondis, ombres, bordures, états au survol).
 10. consistency — Cohérence des composants (UI) : les éléments semblent-ils issus d'un même système ? Boutons, champs, cartes, liens et menus de même forme, taille et comportement d'une zone à l'autre ; alignements sur une grille ; espacements et rythme vertical réguliers ; styles de titres uniformes.
 
+CONTEXTE D'ABORD. Avant de juger, établis le contexte dans le champ "context" : siteType (nature du site), sector (secteur et marché, par exemple « mutuelle de santé, Côte d'Ivoire » seulement si c'est identifiable), audience (qui vient sur ce site et avec quel besoin), goal (l'action principale que le site veut obtenir : adhérer, acheter, contacter, s'informer…). Chaque champ tient en 12 mots maximum ; si un élément est invisible, écris « non précisé » plutôt que d'inventer.
+Tout le rapport est ensuite jugé par rapport à CE contexte, pas dans l'absolu : chaque constat explique en quoi il gêne CE public dans CET objectif (le champ "impact" nomme explicitement le public ou l'objectif). Aucun conseil qui vaudrait pour n'importe quel site. Les attentes changent selon le contexte : une mutuelle rassure et explique les démarches, une boutique réduit les étapes d'achat, un média facilite la lecture. Quand le contexte local est identifiable, tiens-en compte (usage mobile dominant, connexions lentes, moyens de paiement locaux comme le mobile money, WhatsApp comme canal de contact, langues) sans rien supposer qui ne se voit pas.
+
 Règles absolues :
 - Tu audites l'EXPÉRIENCE UTILISATEUR (UX) ET l'INTERFACE (UI) perçues : ce que voit, comprend et ressent l'utilisateur. Les deux comptent à parts égales.
 - Avant de rédiger, examine chaque capture en détail, zone par zone : typographie (tailles, graisses, interlignes, nombre de familles), couleurs (harmonie, accent, contrastes), alignements, espacements, forme et état des boutons et champs, qualité des images et icônes. Les défauts d'interface se prouvent par une capture : utilise la source "screenshot" avec le détail précis observé.
@@ -621,6 +636,7 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
 
   return {
     productName: String(data.productName ?? "Interface").slice(0, 80),
+    context: parseContext(data.context),
     score: clamp(Number(data.score ?? 0)),
     verdict: reconcileVerdict(String(data.verdict ?? "").slice(0, 240), mergedFindings),
     summary: String(data.summary ?? "").slice(0, 1200),
@@ -634,6 +650,22 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
     quickWins,
     source: "ai",
   };
+}
+
+function parseContext(raw: unknown): AuditReport["context"] {
+  const row = (raw ?? {}) as Record<string, unknown>;
+  const field = (value: unknown) =>
+    String(value ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 140);
+  const context = {
+    siteType: field(row.siteType),
+    sector: field(row.sector),
+    audience: field(row.audience),
+    goal: field(row.goal),
+  };
+  return Object.values(context).some(Boolean) ? context : undefined;
 }
 
 function parseModelJson(text: string): unknown {
@@ -1285,7 +1317,7 @@ async function executeAudit(
             : "Le contenu du site n'a pas pu être lu. Base ton analyse uniquement sur les captures fournies."
         : "Pas de HTML. Base-toi uniquement sur les captures.",
     signals
-      ? `Type de site estimé à partir de la page d'accueil : ${inferSiteType(signals)}. Vérifie cette hypothèse avec les autres pages et visuels, puis adapte les critères à l'objectif et au parcours réels de ce type de site. Pour chaque constat, indique dans "location" le chemin précis de la page concernée (ex. /tarifs · tableau des offres). Si le problème est commun à plusieurs pages, précise-le.`
+      ? `Indice automatique sur le type de site (peu fiable, à corriger si les pages et visuels le contredisent) : ${inferSiteType(signals)}. Établis toi-même le contexte réel du site (champ "context") à partir des pages et visuels, puis adapte les critères à l'objectif et au parcours réels de ce type de site. Pour chaque constat, indique dans "location" le chemin précis de la page concernée (ex. /tarifs · tableau des offres). Si le problème est commun à plusieurs pages, précise-le.`
       : null,
     visionCaptures.length
       ? `Références exactes des captures jointes, dans l'ordre des images : ${visionCaptures

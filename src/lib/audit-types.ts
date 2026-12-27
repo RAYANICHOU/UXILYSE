@@ -76,8 +76,18 @@ export type AuditFinding = {
 
 type AuditSource = "ai";
 
+/** Contexte compris par l'analyse : tout le rapport est jugé par rapport à lui. */
+export type AuditContext = {
+  siteType: string;
+  sector: string;
+  audience: string;
+  goal: string;
+};
+
 export type AuditReport = {
   productName: string;
+  /** Absent des rapports créés avant l'ajout du contexte. */
+  context?: AuditContext;
   score: number;
   verdict: string;
   summary: string;

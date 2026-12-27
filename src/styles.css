@@ -78,12 +78,8 @@
   --color-critical: #ff8f86;
   --color-major: #ffb46b;
   --color-praise: #72d6a3;
-  --shadow-border:
-    0px 0px 0px 1px rgb(255 255 255 / 0.08), 0px 1px 2px -1px rgb(0 0 0 / 0.2),
-    0px 8px 24px -8px rgb(0 0 0 / 0.35);
-  --shadow-border-hover:
-    0px 0px 0px 1px rgb(255 255 255 / 0.12), 0px 1px 2px -1px rgb(0 0 0 / 0.25),
-    0px 12px 32px -10px rgb(0 0 0 / 0.42);
+  --shadow-border: 0px 0px 0px 1px rgb(255 255 255 / 0.05);
+  --shadow-border-hover: 0px 0px 0px 1px rgb(255 255 255 / 0.08);
   --shadow-soft: 0 2px 16px -4px rgb(0 0 0 / 0.3);
   --field-border: color-mix(in oklab, var(--color-ink) 12%, transparent);
 }
@@ -237,9 +233,7 @@
 .landing-glass {
   border: 1px solid color-mix(in oklab, var(--color-line) 52%, transparent);
   background: color-mix(in oklab, var(--color-surface) 68%, transparent);
-  box-shadow:
-    0 8px 28px -20px color-mix(in oklab, var(--color-ink) 28%, transparent),
-    inset 0 1px 0 color-mix(in oklab, white 48%, transparent);
+  box-shadow: 0 8px 28px -20px color-mix(in oklab, var(--color-ink) 22%, transparent);
   backdrop-filter: blur(16px) saturate(125%);
 }
 
@@ -265,9 +259,7 @@
 :root[data-theme="dark"] .landing-glass,
 :root[data-theme="dark"] .landing-search-sheen {
   border-color: color-mix(in oklab, var(--color-line) 62%, transparent);
-  box-shadow:
-    0 10px 30px -22px rgb(0 0 0 / 0.7),
-    inset 0 1px 0 rgb(255 255 255 / 0.06);
+  box-shadow: none;
 }
 
 :root[data-theme="dark"] .landing-glass-step:hover {
@@ -1534,6 +1526,34 @@ html::-webkit-scrollbar {
     height: 62mm;
     object-fit: cover;
     object-position: top center;
+  }
+
+  .pdf-context {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5mm 6mm;
+    margin: 4mm 0 0;
+  }
+
+  .pdf-context div {
+    display: flex;
+    gap: 2mm;
+  }
+
+  .pdf-context dt {
+    flex: none;
+    width: 14mm;
+    color: #6f6683;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
+    font-size: 6.5pt;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .pdf-context dd {
+    margin: 0;
+    color: #1b1426;
+    font-size: 8pt;
   }
 
   /* Aucun trait : les blocs se distinguent par un fond doux, pas par un filet. */

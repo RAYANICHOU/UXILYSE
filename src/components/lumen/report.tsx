@@ -3,6 +3,8 @@ import { memo, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { EmailReportCard } from "@/components/lumen/email-report";
+import { GlobalFeedbackSheet, ReportFeedbackCard } from "@/components/lumen/feedback";
+import { getFeedbackPrompt } from "@/lib/feedback";
 import { ScoreRing } from "@/components/lumen/score-ring";
 import { LumenMark } from "@/components/lumen/mark";
 import { Button } from "@/components/ui/button";
@@ -259,7 +261,7 @@ const FindingCard = memo(function FindingCard({
           ) : null}
 
           {finding.recommendation ? (
-            <div className="mt-5 rounded-lg border-l-2 border-accent bg-wash/55 p-4">
+            <div className="mt-5 rounded-lg bg-wash/55 p-4">
               <p className="text-xs font-medium uppercase tracking-wide text-subtle">
                 Recommandation
               </p>
@@ -306,6 +308,9 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
   const account = useAccountStore((s) => s.user);
   const accountLoaded = useAccountStore((s) => s.loaded);
   const [copied, setCopied] = useState(false);
+  const [reachedEnd, setReachedEnd] = useState(false);
+  const [askGlobal, setAskGlobal] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   // Mesure : rapport consulté, puis lu jusqu'en bas (une seule fois par rapport affiché).
   const currentId = current?.id;
@@ -315,8 +320,10 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
     track(readOnly ? "shared_report_viewed" : "report_viewed", { score: currentScore ?? 0 });
     const end = document.getElementById("report-end");
     if (!end || typeof IntersectionObserver === "undefined") return;
+    setReachedEnd(false);
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) {
+        setReachedEnd(true);
         track("report_read_end", { shared: readOnly });
         observer.disconnect();
       }
@@ -324,6 +331,29 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
     observer.observe(end);
     return () => observer.disconnect();
   }, [currentId, currentScore, readOnly]);
+
+  // Satisfaction globale : proposée rarement (voir feedback-rules.ts), seulement en bas du rapport.
+  const accountId = account?.id;
+  useEffect(() => {
+    setAskGlobal(false);
+    setSheetOpen(false);
+    if (readOnly || !accountId || !currentId) return;
+    let active = true;
+    void getFeedbackPrompt()
+      .then((result) => {
+        if (active) setAskGlobal(result.global);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [accountId, currentId, readOnly]);
+
+  useEffect(() => {
+    if (!reachedEnd || !askGlobal) return;
+    const timer = window.setTimeout(() => setSheetOpen(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [reachedEnd, askGlobal]);
 
   if (!current) return null;
   const { report, url, createdAt, site } = current;
@@ -411,6 +441,25 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
               <p className="pdf-eyebrow">Verdict</p>
               <h2>{report.verdict}</h2>
               <p>{report.summary}</p>
+              {report.context ? (
+                <dl className="pdf-context">
+                  {(
+                    [
+                      ["Site", report.context.siteType],
+                      ["Secteur", report.context.sector],
+                      ["Public", report.context.audience],
+                      ["Objectif", report.context.goal],
+                    ] as const
+                  ).map(([label, value]) =>
+                    value ? (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>{value}</dd>
+                      </div>
+                    ) : null,
+                  )}
+                </dl>
+              ) : null}
             </div>
           </div>
           <aside className="pdf-score-card">
@@ -640,6 +689,25 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
           <p className="mt-4 max-w-2xl text-[0.9375rem] leading-relaxed text-muted sm:text-base">
             {report.summary}
           </p>
+          {report.context ? (
+            <dl className="mt-5 grid max-w-2xl gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+              {(
+                [
+                  ["Site", report.context.siteType],
+                  ["Secteur", report.context.sector],
+                  ["Public", report.context.audience],
+                  ["Objectif", report.context.goal],
+                ] as const
+              ).map(([label, value]) =>
+                value ? (
+                  <div key={label} className="flex gap-2">
+                    <dt className="w-16 shrink-0 text-subtle">{label}</dt>
+                    <dd className="text-ink">{value}</dd>
+                  </div>
+                ) : null,
+              )}
+            </dl>
+          ) : null}
           {ordered.length > 0 ? (
             <div className="no-print mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
               <Button asChild size="sm">
@@ -809,6 +877,19 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
           </Link>
         </Button>
       </section>
+
+      {!readOnly && current.serverId && !askGlobal ? (
+        <ReportFeedbackCard key={current.serverId} auditId={current.serverId} />
+      ) : null}
+
+      {sheetOpen ? (
+        <GlobalFeedbackSheet
+          onClose={() => {
+            setSheetOpen(false);
+            setAskGlobal(false);
+          }}
+        />
+      ) : null}
 
       <div id="report-end" aria-hidden="true" className="h-px" />
 

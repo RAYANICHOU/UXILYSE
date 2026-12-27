@@ -20,6 +20,7 @@ export const RATE_LIMITS = {
   accountCheck: { scope: "account-check", limit: 20, windowSeconds: 15 * 60 },
   passwordReset: { scope: "password-reset", limit: 5, windowSeconds: 60 * 60 },
   share: { scope: "share", limit: 30, windowSeconds: 60 * 60 },
+  feedback: { scope: "feedback", limit: 20, windowSeconds: 60 * 60 },
 } as const;
 
 export type RateLimitRule = {

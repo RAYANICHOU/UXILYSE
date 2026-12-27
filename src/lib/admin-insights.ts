@@ -13,6 +13,7 @@ export type AdminAccountItem = {
   id: string;
   email: string;
   name: string;
+  profession: string;
   provider: string | null;
   createdAt: string;
   auditCount: number;
@@ -95,17 +96,19 @@ export const getAdminAccounts = createServerFn({ method: "GET" })
       where ${search}::text = ''
         or position(${search} in lower(email)) > 0
         or position(${search} in lower(name)) > 0
+        or position(${search} in lower(profession)) > 0
     `;
     const rows = await sql<{
       id: string;
       email: string;
       name: string;
+      profession: string;
       provider: string | null;
       created_at: string;
       audit_count: number;
       last_audit_at: string | null;
     }>`
-      select u.id, u.email, u.name, u.provider, u.created_at::text,
+      select u.id, u.email, u.name, u.profession, u.provider, u.created_at::text,
         coalesce(a.audit_count, 0)::int as audit_count,
         a.last_audit_at::text as last_audit_at
       from app_users u
@@ -116,6 +119,7 @@ export const getAdminAccounts = createServerFn({ method: "GET" })
       where ${search}::text = ''
         or position(${search} in lower(u.email)) > 0
         or position(${search} in lower(u.name)) > 0
+        or position(${search} in lower(u.profession)) > 0
       order by u.created_at desc
       limit ${ACCOUNTS_PAGE_SIZE} offset ${data.offset}
     `;
@@ -131,6 +135,7 @@ export const getAdminAccounts = createServerFn({ method: "GET" })
         id: row.id,
         email: row.email,
         name: row.name,
+        profession: row.profession,
         provider: row.provider,
         createdAt: row.created_at,
         auditCount: row.audit_count,
@@ -194,18 +199,26 @@ export const exportAdminAccountsCsv = createServerFn({ method: "GET" }).handler(
   const rows = await sql<{
     email: string;
     name: string;
+    profession: string;
     provider: string | null;
     created_at: string;
     audit_count: number;
   }>`
-    select u.email, u.name, u.provider, u.created_at::text,
+    select u.email, u.name, u.profession, u.provider, u.created_at::text,
       (select count(*)::int from user_audits a where a.user_id = u.id) as audit_count
     from app_users u order by u.created_at desc limit 20000
   `;
   const lines = [
-    ["E-mail", "Nom", "Connexion", "Inscription", "Audits"].map(csvCell).join(","),
+    ["E-mail", "Nom", "Profession", "Connexion", "Inscription", "Audits"].map(csvCell).join(","),
     ...rows.map((row) =>
-      [row.email, row.name, row.provider ?? "e-mail", row.created_at.slice(0, 10), row.audit_count]
+      [
+        row.email,
+        row.name,
+        row.profession,
+        row.provider ?? "e-mail",
+        row.created_at.slice(0, 10),
+        row.audit_count,
+      ]
         .map(csvCell)
         .join(","),
     ),

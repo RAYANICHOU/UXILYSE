@@ -35,6 +35,7 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AccountsPanel } from "@/components/admin/accounts-panel";
+import { FeedbackPanel } from "@/components/admin/feedback-panel";
 import { SpendPanel } from "@/components/admin/spend-panel";
 import { CAUSES, resolveCause } from "@/lib/audit-diagnostics";
 import { haptic } from "@/lib/haptic";
@@ -437,7 +438,7 @@ function AdminPage() {
       all: {
         title: "Tout effacer dans les statistiques ?",
         description:
-          "Mesures de l’entonnoir, contacts de rapport et compteurs d’audits repartent de zéro. Les audits eux-mêmes, les comptes et les messages sont conservés. Action irréversible.",
+          "Mesures de l’entonnoir, contacts de rapport, avis et compteurs d’audits repartent de zéro. Les audits eux-mêmes, les comptes et les messages sont conservés. Action irréversible.",
         confirmLabel: "Tout effacer",
       },
     }[scope];
@@ -2598,7 +2599,7 @@ function AdminDetails({
                       <p className="mt-2 text-sm leading-relaxed text-muted">{finding.problem}</p>
                     ) : null}
                     {finding.recommendation ? (
-                      <p className="mt-3 rounded-xl border-l-2 border-accent bg-wash/60 px-3 py-2 text-sm leading-relaxed">
+                      <p className="mt-3 rounded-xl bg-wash/60 px-3 py-2 text-sm leading-relaxed">
                         <span className="font-medium">Recommandation · </span>
                         {finding.recommendation}
                       </p>
@@ -2879,6 +2880,8 @@ function StatsPanel({
           </ul>
         )}
       </section>
+
+      <FeedbackPanel refreshKey={data.leadsTotal + data.steps.reduce((n, s) => n + s.events, 0)} />
 
       <section className="rounded-3xl border border-line/70 bg-surface p-4 shadow-border sm:p-6">
         <h3 className="font-semibold">Gérer les données</h3>

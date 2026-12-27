@@ -248,7 +248,8 @@ export function AccountsPanel({
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-ink">{account.email}</p>
                         <p className="mt-0.5 truncate text-caption text-muted">
-                          {account.name} · inscrit le{" "}
+                          {account.name}
+                          {account.profession ? ` · ${account.profession}` : ""} · inscrit le{" "}
                           {dateFormatter.format(new Date(account.createdAt))}
                           {account.provider
                             ? ` · ${PROVIDER_LABELS[account.provider] ?? account.provider}`

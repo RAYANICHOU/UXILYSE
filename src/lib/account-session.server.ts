@@ -10,7 +10,7 @@ import { getSql } from "@/lib/db";
 const ACCOUNT_COOKIE = "__Host-uxilyse-session";
 const SESSION_DAYS = 30;
 
-export type AccountUser = { id: string; email: string; name: string };
+export type AccountUser = { id: string; email: string; name: string; profession?: string };
 
 function tokenHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -77,7 +77,7 @@ export async function getSessionUser(): Promise<AccountUser | null> {
     if (!token) return null;
     const sql = await getSql();
     const [user] = await sql<AccountUser>`
-      select u.id, u.email, u.name
+      select u.id, u.email, u.name, u.profession
       from app_sessions s
       join app_users u on u.id = s.user_id
       where s.token_hash = ${tokenHash(token)} and s.expires_at > now()
