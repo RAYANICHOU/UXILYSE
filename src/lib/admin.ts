@@ -677,18 +677,23 @@ export const replyToAdminMessage = createServerFn({ method: "POST" })
     };
   });
 
-export const getAdminFunnel = createServerFn({ method: "GET" }).handler(
-  async (): Promise<AdminFunnelData> => {
+export const getAdminFunnel = createServerFn({ method: "GET" })
+  .validator((input: unknown) =>
+    z
+      .object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30) })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }): Promise<AdminFunnelData> => {
     await assertSameSite();
     if (!(await hasAdminSession())) throw new Error("Accès administrateur requis.");
     const { setResponseHeader } = await import("@tanstack/react-start/server");
     setResponseHeader("Cache-Control", "private, no-store");
     const sql = await getSql();
-    const days = 30;
+    const days = data.days;
     const rows = await sql<{ name: string; events: number; sessions: number }>`
       select name, count(*)::int as events, count(distinct session_id)::int as sessions
       from funnel_events
-      where created_at > now() - interval '30 days'
+      where created_at > now() - make_interval(days => ${days}::int)
       group by name
     `;
     const byName = new Map(rows.map((row) => [row.name, row]));
@@ -696,7 +701,7 @@ export const getAdminFunnel = createServerFn({ method: "GET" }).handler(
     const cta = await sql<{ source: string | null; clicks: number }>`
       select props->>'where' as source, count(*)::int as clicks
       from funnel_events
-      where name = 'cta_clicked' and created_at > now() - interval '30 days'
+      where name = 'cta_clicked' and created_at > now() - make_interval(days => ${days}::int)
       group by 1 order by clicks desc
     `;
     const leads = await sql<{
@@ -740,8 +745,7 @@ export const getAdminFunnel = createServerFn({ method: "GET" }).handler(
       })),
       leadsTotal: leadCount?.total ?? 0,
     };
-  },
-);
+  });
 
 export const getAdminDashboard = createServerFn({ method: "GET" })
   .validator((input: unknown) => DashboardSchema.parse(input))

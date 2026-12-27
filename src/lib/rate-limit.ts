@@ -22,7 +22,11 @@ export const RATE_LIMITS = {
   share: { scope: "share", limit: 30, windowSeconds: 60 * 60 },
 } as const;
 
-export type RateLimitRule = (typeof RATE_LIMITS)[keyof typeof RATE_LIMITS];
+export type RateLimitRule = {
+  readonly scope: string;
+  readonly limit: number;
+  readonly windowSeconds: number;
+};
 
 export type RateLimitQuery = <T = Record<string, unknown>>(
   text: string,

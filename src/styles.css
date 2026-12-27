@@ -1314,3 +1314,238 @@ html {
 html::-webkit-scrollbar {
   display: none;
 }
+
+/* ---------- Export PDF : style graphique du support de formation ----------
+   Fond lavande et rose très pâles sur une grille fine, repères d'angle, étiquettes en
+   monospace magenta, titres gras serrés, encadrés pêche et violet. La mise en page reste celle
+   du rapport (A4 paysage) ; seul l'habillage change. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 13mm 13mm 17mm;
+
+    @bottom-left {
+      content: "Rapport d’audit · Uxilyse";
+      color: #6f6683;
+      font:
+        500 6.5pt ui-monospace,
+        "SF Mono",
+        Menlo,
+        monospace;
+      letter-spacing: 0.04em;
+    }
+
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      color: #6f6683;
+      font:
+        500 6.5pt ui-monospace,
+        "SF Mono",
+        Menlo,
+        monospace;
+    }
+  }
+
+  html {
+    background:
+      radial-gradient(60% 55% at 100% 0%, rgb(226 215 252 / 85%), transparent 70%),
+      radial-gradient(55% 50% at 0% 100%, rgb(253 226 240 / 80%), transparent 70%),
+      linear-gradient(rgb(120 100 170 / 9%) 0.2mm, transparent 0.2mm) 0 0 / 8mm 8mm,
+      linear-gradient(90deg, rgb(120 100 170 / 9%) 0.2mm, transparent 0.2mm) 0 0 / 8mm 8mm,
+      #fdfcff !important;
+  }
+
+  body,
+  .report-document {
+    background: transparent !important;
+    color: #1b1426 !important;
+  }
+
+  .pdf-report,
+  .pdf-report * {
+    font-family:
+      "Geist Variable",
+      -apple-system,
+      "Segoe UI",
+      sans-serif !important;
+  }
+
+  /* Repères d'angle répétés sur chaque page. */
+  .pdf-report::before {
+    position: fixed;
+    inset: 5mm;
+    z-index: -1;
+    background:
+      linear-gradient(#a59cb8, #a59cb8) top left / 4mm 0.2mm no-repeat,
+      linear-gradient(#a59cb8, #a59cb8) top left / 0.2mm 4mm no-repeat,
+      linear-gradient(#a59cb8, #a59cb8) top right / 4mm 0.2mm no-repeat,
+      linear-gradient(#a59cb8, #a59cb8) top right / 0.2mm 4mm no-repeat,
+      linear-gradient(#a59cb8, #a59cb8) bottom left / 4mm 0.2mm no-repeat,
+      linear-gradient(#a59cb8, #a59cb8) bottom left / 0.2mm 4mm no-repeat,
+      linear-gradient(#a59cb8, #a59cb8) bottom right / 4mm 0.2mm no-repeat,
+      linear-gradient(#a59cb8, #a59cb8) bottom right / 0.2mm 4mm no-repeat;
+    content: "";
+    pointer-events: none;
+  }
+
+  .pdf-header {
+    padding: 3mm 0 0;
+    border-top: 0.5mm solid #1b1426;
+    border-bottom: 0;
+  }
+
+  .pdf-brand {
+    color: #1b1426;
+    font-weight: 700;
+  }
+
+  .pdf-header-meta {
+    color: #6f6683;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
+    font-size: 6.5pt;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .pdf-header-meta * {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
+  }
+
+  .pdf-eyebrow {
+    color: #b5246f;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
+    font-size: 6.5pt;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+  }
+
+  h1,
+  h2,
+  h3,
+  .pdf-report h1,
+  .pdf-report h2,
+  .pdf-report h3 {
+    color: #1b1426 !important;
+    font-family:
+      "Geist Variable",
+      -apple-system,
+      "Segoe UI",
+      sans-serif !important;
+    font-weight: 700 !important;
+  }
+
+  .pdf-report h3.pdf-eyebrow {
+    color: #b5246f !important;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
+    font-size: 6.5pt;
+    font-weight: 600 !important;
+  }
+
+  .pdf-overview h1 {
+    font-size: 28pt;
+    letter-spacing: -0.05em;
+  }
+
+  .pdf-source {
+    color: #6f6683;
+  }
+
+  .pdf-verdict {
+    border-left: 0.8mm solid #6a3de8;
+  }
+
+  .pdf-section-heading h2 {
+    letter-spacing: -0.035em;
+  }
+
+  .pdf-score-card {
+    border: 0.3mm solid #f6d9b5;
+    background: #fff2e4 !important;
+  }
+
+  .pdf-score-value {
+    color: #b5246f;
+  }
+
+  .pdf-score-meter {
+    background: #f3dfc7 !important;
+  }
+
+  .pdf-score-meter span {
+    background: linear-gradient(90deg, #6a3de8, #d1458f) !important;
+  }
+
+  .pdf-score-caption,
+  .pdf-score-value span,
+  .pdf-score-breakdown small {
+    color: #6f6683;
+  }
+
+  .pdf-preview,
+  .pdf-score-breakdown li,
+  .pdf-finding,
+  .pdf-actions li {
+    border-color: #e3dcef;
+    background: rgb(255 255 255 / 72%) !important;
+  }
+
+  .pdf-score-breakdown li span {
+    color: #4a4259;
+  }
+
+  .pdf-score-breakdown li strong {
+    color: #1b1426;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
+  }
+
+  .pdf-finding-number {
+    background: #f1ebff !important;
+    color: #6a3de8;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
+  }
+
+  .pdf-finding-meta,
+  .pdf-location {
+    color: #6f6683;
+  }
+
+  .pdf-severity {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
+    font-size: 6pt;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .pdf-finding-analysis p,
+  .pdf-recommendation p,
+  .pdf-actions li p,
+  .pdf-strengths li {
+    color: #3a3445;
+  }
+
+  .pdf-finding-analysis strong,
+  .pdf-recommendation strong {
+    color: #1b1426;
+  }
+
+  .pdf-recommendation {
+    border-left: 0.7mm solid #6a3de8;
+    background: #f4efff !important;
+  }
+
+  .pdf-actions li span {
+    color: #b5246f;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
+  }
+
+  .pdf-strengths li {
+    border-left-color: #6a3de8;
+    background: #f7f3ff !important;
+  }
+
+  .pdf-footer {
+    border-top: 0.3mm solid #d9d1e8;
+    color: #6f6683;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
+  }
+}

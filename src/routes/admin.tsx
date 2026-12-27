@@ -12,6 +12,7 @@ import {
   CircleAlert,
   Clock3,
   Database,
+  Download,
   ExternalLink,
   FileSearch,
   Inbox,
@@ -65,6 +66,7 @@ import {
   type AdminSettingsData,
 } from "@/lib/admin";
 import { AUDIT_RETENTION_DAYS } from "@/lib/admin-audit-maintenance";
+import { clearAdminStats, deleteAdminLead, deleteAdminMessage } from "@/lib/admin-stats";
 import { NOINDEX_META } from "@/lib/seo";
 
 export const Route = createFileRoute("/admin")({
@@ -151,7 +153,6 @@ const SALES_STATUS_LABELS: Record<AdminSalesStatus, string> = {
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "medium",
   timeStyle: "short",
-  timeZone: "Europe/Paris",
 });
 function formatDate(value: string) {
   return dateFormatter.format(new Date(value));
@@ -173,6 +174,7 @@ function AdminPage() {
   const [status, setStatus] = useState<AdminStatus | null>(null);
   const [adminSettings, setAdminSettings] = useState<AdminSettingsData | null>(null);
   const [funnel, setFunnel] = useState<AdminFunnelData | null>(null);
+  const [funnelDays, setFunnelDays] = useState<7 | 30 | 90>(30);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [section, setSection] = useState<AdminSection>("messages");
@@ -397,10 +399,11 @@ function AdminPage() {
     }
   }
 
-  async function loadFunnel() {
+  async function loadFunnel(days: 7 | 30 | 90 = funnelDays) {
     setLoading(true);
     try {
-      setFunnel(await getAdminFunnel());
+      setFunnel(await getAdminFunnel({ data: { days } }));
+      setFunnelDays(days);
     } catch (funnelError) {
       setError(
         funnelError instanceof Error
@@ -410,6 +413,124 @@ function AdminPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function requestClearStats(scope: "funnel" | "leads" | "all") {
+    const copy = {
+      funnel: {
+        title: "Effacer les mesures de l’entonnoir ?",
+        description:
+          "Les visiteurs, étapes et clics mesurés jusqu’ici sont supprimés définitivement. Les audits, comptes et messages ne sont pas touchés.",
+        confirmLabel: "Effacer les mesures",
+      },
+      leads: {
+        title: "Supprimer tous les contacts de rapport ?",
+        description:
+          "Les adresses e-mail des personnes qui ont reçu leur rapport sont supprimées définitivement.",
+        confirmLabel: "Supprimer les contacts",
+      },
+      all: {
+        title: "Tout effacer dans les statistiques ?",
+        description:
+          "Mesures de l’entonnoir, contacts de rapport et compteurs d’audits repartent de zéro. Les audits eux-mêmes, les comptes et les messages sont conservés. Action irréversible.",
+        confirmLabel: "Tout effacer",
+      },
+    }[scope];
+    setConfirmRequest({
+      ...copy,
+      onConfirm: () => {
+        void (async () => {
+          setLoading(true);
+          setError("");
+          setNotice("");
+          try {
+            const result = await clearAdminStats({ data: { scope } });
+            setFunnel(await getAdminFunnel({ data: { days: funnelDays } }));
+            if (result.kpiResetAt) {
+              setDashboard((current) =>
+                current ? { ...current, kpiResetAt: result.kpiResetAt } : current,
+              );
+            }
+            setNotice(
+              scope === "leads"
+                ? `${result.leads} contact${result.leads === 1 ? "" : "s"} supprimé${result.leads === 1 ? "" : "s"}.`
+                : `Statistiques effacées (${result.events} mesure${result.events === 1 ? "" : "s"}${scope === "all" ? `, ${result.leads} contact${result.leads === 1 ? "" : "s"}` : ""}).`,
+            );
+          } catch (clearError) {
+            setError(
+              clearError instanceof Error
+                ? clearError.message
+                : "Impossible d’effacer les statistiques.",
+            );
+          } finally {
+            setLoading(false);
+          }
+        })();
+      },
+    });
+  }
+
+  function requestDeleteLead(id: string, email: string) {
+    setConfirmRequest({
+      title: "Supprimer ce contact ?",
+      description: `${email} sera supprimé définitivement de la liste.`,
+      confirmLabel: "Supprimer",
+      onConfirm: () => {
+        void (async () => {
+          setError("");
+          try {
+            await deleteAdminLead({ data: { id } });
+            setFunnel(await getAdminFunnel({ data: { days: funnelDays } }));
+            setNotice("Contact supprimé.");
+          } catch (leadError) {
+            setError(
+              leadError instanceof Error
+                ? leadError.message
+                : "Impossible de supprimer ce contact.",
+            );
+          }
+        })();
+      },
+    });
+  }
+
+  function requestDeleteMessage(item: AdminMessageItem) {
+    setConfirmRequest({
+      title: "Supprimer ce message ?",
+      description: `Le message de ${item.name || item.email || "cette personne"} et ses réponses enregistrées seront supprimés définitivement.`,
+      confirmLabel: "Supprimer",
+      onConfirm: () => {
+        void (async () => {
+          setError("");
+          try {
+            const result = await deleteAdminMessage({ data: { id: item.id, source: item.source } });
+            setSelected(null);
+            setDashboard((current) => {
+              if (!current || current.section !== "messages") return current;
+              return {
+                ...current,
+                items: (current.items as AdminMessageItem[]).filter(
+                  (candidate) => candidate.id !== item.id,
+                ),
+                totalItems: Math.max(0, current.totalItems - result.deleted),
+                counts: {
+                  ...current.counts,
+                  messages: Math.max(0, current.counts.messages - result.deleted),
+                  unreadMessages: result.unreadMessages,
+                },
+              };
+            });
+            setNotice("Message supprimé.");
+          } catch (messageError) {
+            setError(
+              messageError instanceof Error
+                ? messageError.message
+                : "Impossible de supprimer ce message.",
+            );
+          }
+        })();
+      },
+    });
   }
 
   function openSection(nextSection: AdminSection) {
@@ -1313,7 +1434,14 @@ function AdminPage() {
             ) : section === "accounts" ? (
               <AccountsPanel requestConfirm={setConfirmRequest} />
             ) : section === "stats" ? (
-              <StatsPanel data={funnel} loading={loading} />
+              <StatsPanel
+                data={funnel}
+                loading={loading}
+                days={funnelDays}
+                onDaysChange={(days) => void loadFunnel(days)}
+                onClear={requestClearStats}
+                onDeleteLead={requestDeleteLead}
+              />
             ) : (
               <section
                 role="tabpanel"
@@ -1650,6 +1778,7 @@ function AdminPage() {
                         item={selected}
                         onSaveLead={saveLead}
                         onToggleRead={changeMessageRead}
+                        onDelete={requestDeleteMessage}
                         onUnreadChange={(unreadMessages) =>
                           setDashboard((current) =>
                             current
@@ -2197,11 +2326,13 @@ function AdminDetails({
   item,
   onSaveLead,
   onToggleRead,
+  onDelete,
   onUnreadChange,
   loading,
 }: {
   item: AdminItem | null;
   onToggleRead: (item: AdminMessageItem, read: boolean) => Promise<void>;
+  onDelete: (item: AdminMessageItem) => void;
   onUnreadChange: (unreadMessages: number) => void;
   onSaveLead: (
     item: AdminMessageItem,
@@ -2338,6 +2469,17 @@ function AdminDetails({
               onClick={() => void onToggleRead(item, !item.read)}
             >
               {item.read ? "Marquer comme non lu" : "Marquer comme lu"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={loading}
+              onClick={() => onDelete(item)}
+              className="text-critical"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              Supprimer
             </Button>
           </div>
         </form>
@@ -2540,7 +2682,51 @@ function AdminDetails({
 
 const FUNNEL_STATUS_LABEL = { sent: "Envoyé", saved: "Enregistré", failed: "Échec" } as const;
 
-function StatsPanel({ data, loading }: { data: AdminFunnelData | null; loading: boolean }) {
+function leadsToCsv(leads: AdminFunnelData["leads"]) {
+  const cell = (value: string) => {
+    const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+  const rows = leads.map((lead) =>
+    [
+      lead.email,
+      lead.url ?? "",
+      lead.score === null ? "" : String(lead.score),
+      lead.followUp ? "oui" : "non",
+      FUNNEL_STATUS_LABEL[lead.status],
+      lead.createdAt,
+    ]
+      .map(cell)
+      .join(","),
+  );
+  return ["E-mail,Site,Score,Relance acceptée,Envoi,Date", ...rows].join("\n");
+}
+
+function downloadLeadsCsv(leads: AdminFunnelData["leads"]) {
+  const blob = new Blob(["\ufeff", leadsToCsv(leads)], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `contacts-rapports-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function StatsPanel({
+  data,
+  loading,
+  days,
+  onDaysChange,
+  onClear,
+  onDeleteLead,
+}: {
+  data: AdminFunnelData | null;
+  loading: boolean;
+  days: 7 | 30 | 90;
+  onDaysChange: (days: 7 | 30 | 90) => void;
+  onClear: (scope: "funnel" | "leads" | "all") => void;
+  onDeleteLead: (id: string, email: string) => void;
+}) {
   if (!data) {
     return (
       <div role="tabpanel" id="admin-panel" aria-labelledby="admin-tab-stats" className="space-y-5">
@@ -2557,7 +2743,24 @@ function StatsPanel({ data, loading }: { data: AdminFunnelData | null; loading: 
     <div role="tabpanel" id="admin-panel" aria-labelledby="admin-tab-stats" className="space-y-5">
       <SpendPanel />
       <div>
-        <h2 className="text-title font-semibold">Entonnoir de conversion</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-title font-semibold">Entonnoir de conversion</h2>
+          <div role="group" aria-label="Période" className="flex gap-1.5">
+            {([7, 30, 90] as const).map((value) => (
+              <Button
+                key={value}
+                type="button"
+                size="sm"
+                variant={days === value ? "default" : "outline"}
+                aria-pressed={days === value}
+                disabled={loading}
+                onClick={() => onDaysChange(value)}
+              >
+                {value} j
+              </Button>
+            ))}
+          </div>
+        </div>
         <p className="mt-1 text-sm leading-relaxed text-muted">
           {data.days} derniers jours · visiteurs uniques par étape. Mesure anonyme, sans cookie ni
           adresse IP.
@@ -2622,7 +2825,20 @@ function StatsPanel({ data, loading }: { data: AdminFunnelData | null; loading: 
       ) : null}
 
       <section className="rounded-3xl border border-line/70 bg-surface p-4 shadow-border sm:p-6">
-        <h3 className="font-semibold">Contacts qui ont reçu leur rapport ({data.leadsTotal})</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">Contacts qui ont reçu leur rapport ({data.leadsTotal})</h3>
+          {data.leads.length > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => downloadLeadsCsv(data.leads)}
+            >
+              <Download className="size-4" aria-hidden="true" />
+              Exporter en CSV
+            </Button>
+          ) : null}
+        </div>
         {data.leads.length === 0 ? (
           <p className="mt-2 text-sm text-muted">Aucun contact pour l’instant.</p>
         ) : (
@@ -2638,6 +2854,14 @@ function StatsPanel({ data, loading }: { data: AdminFunnelData | null; loading: 
                   </a>
                   <span className="text-caption text-muted">
                     {FUNNEL_STATUS_LABEL[lead.status]} · {formatDate(lead.createdAt)}
+                    <button
+                      type="button"
+                      aria-label={`Supprimer ${lead.email}`}
+                      onClick={() => onDeleteLead(lead.id, lead.email)}
+                      className="ml-2 inline-grid size-8 place-items-center rounded-full align-middle text-muted transition-colors [@media(hover:hover)]:hover:bg-wash [@media(hover:hover)]:hover:text-critical"
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </button>
                   </span>
                 </div>
                 <p className="mt-1 break-all text-caption text-muted">
@@ -2649,6 +2873,33 @@ function StatsPanel({ data, loading }: { data: AdminFunnelData | null; loading: 
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="rounded-3xl border border-line/70 bg-surface p-4 shadow-border sm:p-6">
+        <h3 className="font-semibold">Gérer les données</h3>
+        <p className="mt-1 text-sm leading-relaxed text-muted">
+          Effacez les mesures pour repartir de zéro. Chaque action demande une confirmation et ne
+          touche ni aux audits, ni aux comptes, ni aux messages.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => onClear("funnel")}>
+            <Trash2 className="size-4" aria-hidden="true" />
+            Effacer les mesures
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => onClear("leads")}>
+            <Trash2 className="size-4" aria-hidden="true" />
+            Supprimer les contacts
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="bg-critical text-white"
+            onClick={() => onClear("all")}
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+            Tout effacer
+          </Button>
+        </div>
       </section>
     </div>
   );

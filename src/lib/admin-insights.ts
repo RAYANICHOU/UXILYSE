@@ -272,7 +272,7 @@ export const getAdminSpend = createServerFn({ method: "GET" }).handler(
           count(*) filter (where created_at >= date_trunc('day', now()))::int as day,
           count(*) filter (where created_at >= now() - interval '7 days')::int as week,
           count(*) filter (where created_at >= date_trunc('month', now()))::int as month
-        from audit_requests where status = 'succeeded'
+        from audit_requests where status = 'succeeded' and created_at >= coalesce((select kpi_reset_at from admin_workspace_settings where id = 'default'), '-infinity'::timestamptz)
       `,
       sql<{
         succeeded: number;
@@ -288,12 +288,14 @@ export const getAdminSpend = createServerFn({ method: "GET" }).handler(
           avg(duration_ms) filter (where status = 'succeeded')::float as avg_ms,
           percentile_cont(0.9) within group (order by duration_ms)
             filter (where status = 'succeeded')::float as p90_ms
-        from audit_requests where created_at >= now() - interval '30 days'
+        from audit_requests
+        where created_at >= greatest(now() - interval '30 days', coalesce((select kpi_reset_at from admin_workspace_settings where id = 'default'), '-infinity'::timestamptz))
       `,
       sql<{ kind: string; count: number }>`
         select coalesce(error_cause, error_kind, 'unknown') as kind, count(*)::int as count
         from audit_requests
-        where status = 'failed' and created_at >= now() - interval '30 days'
+        where status = 'failed'
+          and created_at >= greatest(now() - interval '30 days', coalesce((select kpi_reset_at from admin_workspace_settings where id = 'default'), '-infinity'::timestamptz))
         group by 1 order by count desc limit 8
       `,
       sql<{ total: number }>`

@@ -108,6 +108,7 @@ function History({ name, email }: { name: string; email: string }) {
     void load();
   }, [load]);
 
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const trends = useMemo(() => trendsById(items ?? []), [items]);
 
   async function open(id: string) {
@@ -180,20 +181,21 @@ function History({ name, email }: { name: string; email: string }) {
           automatiquement tant que vous êtes connecté.
         </p>
       ) : (
-        <ul className="mt-5 space-y-4">
+        <ul className="mt-5 divide-y divide-line/70 overflow-hidden rounded-2xl border border-line/70 bg-surface shadow-border">
           {items.map((item, index) => {
             const delta = trends.get(item.id)?.delta ?? null;
+            const confirming = confirmingId === item.id;
             return (
               <li
                 key={item.id}
-                className="rise-in relative rounded-xl border border-line/70 bg-surface shadow-border"
+                className="rise-in flex items-center"
                 style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}
               >
                 <button
                   type="button"
                   onClick={() => void open(item.id)}
                   disabled={opening === item.id}
-                  className="flex min-h-[5rem] w-full items-center gap-4 rounded-xl p-5 pr-14 text-left active:bg-wash"
+                  className="flex min-h-[5.25rem] min-w-0 flex-1 items-center gap-4 py-4 pl-4 pr-2 text-left transition-colors active:bg-wash sm:pl-5 [@media(hover:hover)]:hover:bg-wash/60"
                 >
                   <span className="grid size-12 shrink-0 place-items-center rounded-full bg-wash text-lg font-medium tabular-nums text-ink">
                     {item.score ?? "–"}
@@ -231,16 +233,33 @@ function History({ name, email }: { name: string; email: string }) {
                       </span>
                     ) : null}
                   </span>
-                  <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void remove(item.id)}
-                  aria-label={`Supprimer l’audit ${item.productName ?? ""}`}
-                  className="absolute right-1 top-1 grid size-11 place-items-center rounded-full text-subtle active:bg-wash [@media(hover:hover)]:hover:text-critical"
-                >
-                  <Trash2 className="size-4" />
-                </button>
+                <div className="flex shrink-0 items-center gap-1 pr-3 sm:pr-4">
+                  {confirming ? (
+                    <button
+                      type="button"
+                      autoFocus
+                      onClick={() => {
+                        setConfirmingId(null);
+                        void remove(item.id);
+                      }}
+                      onBlur={() => setConfirmingId(null)}
+                      className="h-9 rounded-pill bg-critical px-3 text-caption font-medium text-white active:scale-95"
+                    >
+                      Supprimer
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingId(item.id)}
+                      aria-label={`Supprimer l’audit ${item.productName ?? ""}`}
+                      className="grid size-10 place-items-center rounded-full text-subtle transition-colors active:bg-wash [@media(hover:hover)]:hover:bg-wash [@media(hover:hover)]:hover:text-critical"
+                    >
+                      <Trash2 className="size-[1.125rem]" />
+                    </button>
+                  )}
+                  <ChevronRight className="size-4 text-subtle" aria-hidden="true" />
+                </div>
               </li>
             );
           })}

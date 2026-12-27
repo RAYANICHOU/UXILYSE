@@ -384,6 +384,15 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
   async function exportPdf() {
     track("report_exported", { kind: "pdf" });
     await document.fonts.ready;
+    // Le navigateur propose le titre de la page comme nom de fichier par défaut.
+    const previousTitle = document.title;
+    const siteName = (host ?? report.productName ?? "").replace(/^www\./i, "").replace(/\/.*$/, "");
+    document.title = siteName ? `Rapport d'audit du site ${siteName}` : "Rapport d'audit du site";
+    const restoreTitle = () => {
+      document.title = previousTitle;
+      window.removeEventListener("afterprint", restoreTitle);
+    };
+    window.addEventListener("afterprint", restoreTitle);
     window.requestAnimationFrame(() => window.print());
   }
 

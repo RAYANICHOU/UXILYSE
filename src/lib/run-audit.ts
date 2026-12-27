@@ -214,6 +214,7 @@ type PageFetchOutcome =
   | { kind: "ok"; html: string; url: string }
   | { kind: "not-found" }
   | { kind: "blocked" }
+  | { kind: "not-html" }
   | { kind: "server" }
   | { kind: "network" };
 
@@ -297,6 +298,12 @@ async function fetchPage(
       if (!res.ok) {
         await res.body?.cancel();
         return { kind: "network" };
+      }
+      // Un PDF, une image ou des données ne sont pas une page à auditer.
+      const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+      if (contentType && !/html|xml|text\/plain/.test(contentType)) {
+        await res.body?.cancel();
+        return { kind: "not-html" };
       }
       const html = await readPageHtml(res, 380_000);
       return { kind: "ok", html, url: res.url || currentUrl };
@@ -650,10 +657,20 @@ type RunAuditResult =
       diagnostic?: AuditDiagnosis;
     };
 
+/** La fonction est coupée à 120 s : on garde de la marge pour enregistrer le résultat. */
+const AUDIT_TIME_BUDGET_MS = 108_000;
+/** Temps minimal restant pour tenter un nouvel appel au modèle. */
+const MIN_TIME_FOR_ANOTHER_CALL_MS = 25_000;
+
 async function askOpenRouter(
   content: ContentPart[],
   evidenceSources: AuditEvidenceSources,
+  deadlineAt: number,
 ): Promise<AuditReport> {
+  const remainingMs = () => deadlineAt - Date.now();
+  // Chaque appel est borné par le temps restant, pour ne jamais dépasser la durée de la fonction.
+  const callTimeout = () =>
+    AbortSignal.timeout(Math.max(8_000, Math.min(95_000, remainingMs() - 3_000)));
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   const DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free";
   // Modèle principal : OPENROUTER_MODEL (côté serveur) permet de passer à un modèle payant sans modifier le code.
@@ -680,6 +697,7 @@ async function askOpenRouter(
       parseError?: string;
     } = {};
     for (let completionAttempt = 0; completionAttempt < 2 && !parsed; completionAttempt += 1) {
+      if (completionAttempt > 0 && remainingMs() < MIN_TIME_FOR_ANOTHER_CALL_MS) break;
       const buildRequestBody = (modelId: string) =>
         JSON.stringify({
           model: modelId,
@@ -708,11 +726,17 @@ async function askOpenRouter(
             "Content-Type": "application/json",
             Authorization: `Bearer ${apiKey}`,
           },
-          signal: AbortSignal.timeout(95_000),
+          signal: callTimeout(),
           body: requestBody,
         });
         // Erreurs passagères d'OpenRouter ou du fournisseur : deux nouvelles tentatives rapides.
-        if (!TRANSIENT_STATUSES.has(res.status) || unavailableAttempt >= 2) break;
+        if (
+          !TRANSIENT_STATUSES.has(res.status) ||
+          unavailableAttempt >= 2 ||
+          remainingMs() < MIN_TIME_FOR_ANOTHER_CALL_MS
+        ) {
+          break;
+        }
 
         await res.body?.cancel();
         await new Promise((resolve) => setTimeout(resolve, unavailableAttempt === 0 ? 1200 : 3000));
@@ -722,6 +746,7 @@ async function askOpenRouter(
         !res.ok &&
         model === primaryModel &&
         fallbackModel !== primaryModel &&
+        remainingMs() >= MIN_TIME_FOR_ANOTHER_CALL_MS &&
         FALLBACK_STATUSES.has(res.status)
       ) {
         console.warn(
@@ -738,7 +763,7 @@ async function askOpenRouter(
             "Content-Type": "application/json",
             Authorization: `Bearer ${apiKey}`,
           },
-          signal: AbortSignal.timeout(95_000),
+          signal: callTimeout(),
           body: requestBody,
         });
       }
@@ -919,9 +944,11 @@ export const runAudit = createServerFn({ method: "POST" })
       return {
         ok: false,
         errorKind: "unavailable",
-        error: signedInUser
-          ? "Vous avez lancé beaucoup d'analyses en peu de temps. Patientez quelques minutes avant de réessayer."
-          : "Trop d'analyses ont été lancées depuis votre connexion. Créez un compte gratuit ou patientez quelques minutes.",
+        error: quota.globalLimited
+          ? "Uxilyse a atteint sa capacité d'analyses pour aujourd'hui. Réessayez demain."
+          : signedInUser
+            ? "Vous avez lancé beaucoup d'analyses en peu de temps. Patientez quelques minutes avant de réessayer."
+            : "Trop d'analyses ont été lancées depuis votre connexion. Créez un compte gratuit ou patientez quelques minutes.",
       };
     }
 
@@ -945,7 +972,7 @@ export const runAudit = createServerFn({ method: "POST" })
     `;
 
     try {
-      const result = await executeAudit(data);
+      const result = await executeAudit(data, startedAt + AUDIT_TIME_BUDGET_MS);
       const durationMs = Date.now() - startedAt;
       if (result.ok) {
         result.auditId = id;
@@ -1015,7 +1042,10 @@ async function saveForSignedInUser(
   }
 }
 
-async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
+async function executeAudit(
+  data: AuditInput,
+  deadlineAt = Date.now() + AUDIT_TIME_BUDGET_MS,
+): Promise<RunAuditResult> {
   const url = data.images.length > 0 ? undefined : data.url?.trim() || undefined;
   if (!url && data.images.length === 0) {
     return {
@@ -1164,6 +1194,14 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
   }
   const signals = pages[0] ?? null;
   // Erreur distincte : site mal entré ou injoignable (pas « analyse indisponible »).
+  if (parsedUrl && pageFetch?.kind === "not-html" && data.images.length === 0) {
+    return {
+      ok: false,
+      errorKind: "unreachable",
+      error:
+        "Cette adresse renvoie un fichier ou des données, pas une page web. Indiquez l'adresse d'une page du site.",
+    };
+  }
   if (parsedUrl && !signals && (pageFetch?.kind === "not-found" || pageFetch?.kind === "network")) {
     return {
       ok: false,
@@ -1231,7 +1269,7 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
           .join("\n\n")}`
       : parsedUrl
         ? pageFetch?.kind === "blocked"
-          ? "L'accès au contenu du site est bloqué. Base ton analyse uniquement sur la capture fournie ; ne déduis pas des écrans non visibles."
+          ? "L'accès au contenu du site est bloqué. Base ton analyse uniquement sur la capture fournie ; ne déduis pas des écrans non visibles. Si la capture montre une page de vérification, de blocage ou de connexion au lieu du site, dis-le dans le résumé et ne produis aucun constat sur l'interface du site."
           : pageFetch?.kind === "server"
             ? "Le serveur du site renvoie une erreur temporaire. Base ton analyse uniquement sur la capture fournie."
             : "Le contenu du site n'a pas pu être lu. Base ton analyse uniquement sur les captures fournies."
@@ -1271,10 +1309,14 @@ async function executeAudit(data: AuditInput): Promise<RunAuditResult> {
   let report: AuditReport;
   const generationStartedAt = performance.now();
   try {
-    report = await askOpenRouter(content, {
-      pages,
-      captures: visionCaptures.map(({ id }) => id),
-    });
+    report = await askOpenRouter(
+      content,
+      {
+        pages,
+        captures: visionCaptures.map(({ id }) => id),
+      },
+      deadlineAt,
+    );
   } catch (error) {
     console.error("[lumen] audit generation failed", error);
     return {

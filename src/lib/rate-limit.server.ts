@@ -26,7 +26,26 @@ export const AUDIT_USER_RULES = [RATE_LIMITS.auditShortUser, RATE_LIMITS.auditDa
  * Quota d'audits : par compte pour un utilisateur connecté, par connexion sinon.
  * `refund()` rend le quota quand l'audit échoue.
  */
+/**
+ * Plafond global d'audits par jour, tous visiteurs confondus : dernier garde-fou contre une
+ * dépense imprévue (abus, boucle, pic de trafic). Réglable par AUDIT_GLOBAL_DAILY_LIMIT.
+ */
+export function globalAuditRule(): RateLimitRule {
+  const configured = Number(process.env.AUDIT_GLOBAL_DAILY_LIMIT);
+  return {
+    scope: "audit-global-1d",
+    limit: Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : 400,
+    windowSeconds: 24 * 60 * 60,
+  };
+}
+
 export async function takeAuditQuota(query: RateLimitQuery, userId: string | null) {
+  const globalRule = globalAuditRule();
+  const globalClient = "global";
+  if ((await hitRateLimit(query, globalRule, globalClient)).limited) {
+    await refundRateLimit(query, globalRule, globalClient);
+    return { limited: true, globalLimited: true, refund: async () => {} };
+  }
   const rules = userId ? AUDIT_USER_RULES : AUDIT_RULES;
   const client = userId
     ? `user:${userId}`
@@ -35,10 +54,13 @@ export async function takeAuditQuota(query: RateLimitQuery, userId: string | nul
   for (const rule of rules) {
     if ((await hitRateLimit(query, rule, client)).limited) limited = true;
   }
+  if (limited) await refundRateLimit(query, globalRule, globalClient);
   return {
     limited,
+    globalLimited: false,
     refund: async () => {
       for (const rule of rules) await refundRateLimit(query, rule, client);
+      await refundRateLimit(query, globalRule, globalClient);
     },
   };
 }
