@@ -7,7 +7,7 @@ import { ScoreRing } from "@/components/lumen/score-ring";
 import { LumenMark } from "@/components/lumen/mark";
 import { Button } from "@/components/ui/button";
 import {
-  SCORE_KEYS,
+  scoreKeysOf,
   SCORE_LABELS,
   SEVERITY_LABELS,
   type AuditReport,
@@ -96,7 +96,10 @@ function toClipboardContent(url: string | undefined, report: AuditReport) {
     {
       title: "Scores",
       headers: ["Critère", "Score"],
-      rows: SCORE_KEYS.map((key) => [SCORE_LABELS[key], `${report.scores[key]}/100`]),
+      rows: scoreKeysOf(report.scores).map((key) => [
+        SCORE_LABELS[key],
+        `${report.scores[key]}/100`,
+      ]),
     },
     {
       title: "Constats",
@@ -149,13 +152,6 @@ function toClipboardContent(url: string | undefined, report: AuditReport) {
       title: "Points forts",
       headers: ["Point fort"],
       rows: report.strengths.map((item) => [item]),
-    });
-  }
-  if ((report.nonVerified ?? []).length > 0) {
-    sections.push({
-      title: "Non vérifié",
-      headers: ["Élément"],
-      rows: report.nonVerified.map((item) => [item]),
     });
   }
   const metadata = [
@@ -456,7 +452,7 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
             <h2>Le détail des scores</h2>
           </div>
           <ul>
-            {SCORE_KEYS.map((key) => (
+            {scoreKeysOf(report.scores).map((key) => (
               <li key={key}>
                 <span>{SCORE_LABELS[key]}</span>
                 <strong>
@@ -565,20 +561,6 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
             <p>Aucun constat UX/UI fiable n’a été généré pour cette analyse.</p>
           )}
         </section>
-
-        {(report.nonVerified ?? []).length > 0 ? (
-          <section className="pdf-strengths">
-            <div className="pdf-section-heading">
-              <p className="pdf-eyebrow">Limites de l’analyse</p>
-              <h2>Non vérifié</h2>
-            </div>
-            <ul>
-              {report.nonVerified.map((item, index) => (
-                <li key={`${item}-${index}`}>{item}</li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
 
         {report.quickWins.length > 0 ? (
           <section className="pdf-actions">
@@ -761,11 +743,11 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
         </button>
         <ul
           className={cn(
-            "grid grid-cols-2 gap-3 border-t border-line/70 p-5 sm:grid-cols-4",
+            "grid grid-cols-2 gap-3 border-t border-line/70 p-5 sm:grid-cols-5",
             !scoresOpen && "hidden",
           )}
         >
-          {SCORE_KEYS.map((key) => (
+          {scoreKeysOf(report.scores).map((key) => (
             <li key={key} className="rounded-lg bg-wash/55 px-3 py-3 sm:px-4">
               <p className="text-xs leading-snug text-muted">{SCORE_LABELS[key]}</p>
               <p className="mt-2 text-lg font-medium tabular-nums text-ink">
@@ -815,30 +797,6 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
           </p>
         ) : null}
       </section>
-
-      {(report.nonVerified ?? []).length > 0 ? (
-        <section
-          className="mt-12 rounded-xl border border-line/70 bg-surface p-6 shadow-border"
-          aria-labelledby="non-verified-heading"
-        >
-          <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-            Limites de l’analyse
-          </p>
-          <h2
-            id="non-verified-heading"
-            className="mt-1.5 text-lg font-medium tracking-tight text-ink"
-          >
-            Non vérifié
-          </h2>
-          <ul className="mt-4 space-y-3">
-            {report.nonVerified.map((item, index) => (
-              <li key={`${item}-${index}`} className="text-sm leading-relaxed text-muted">
-                {item}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
 
       {report.strengths.length > 0 ? (
         <details className="group mt-10 overflow-hidden rounded-xl border border-line/70 bg-surface">

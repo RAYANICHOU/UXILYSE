@@ -12,6 +12,8 @@ export const SCORE_KEYS = [
   "visualAccessibility",
   "emotionalEngagement",
   "contentRichness",
+  "visualDesign",
+  "consistency",
 ] as const;
 
 type ScoreKey = (typeof SCORE_KEYS)[number];
@@ -35,11 +37,18 @@ export const FINDING_CATEGORIES = [
   "Accessibilité visuelle",
   "Engagement émotionnel",
   "Densité et richesse du contenu",
+  "Design visuel",
+  "Cohérence des composants",
 ] as const;
 
 type FindingCategory = (typeof FINDING_CATEGORIES)[number];
 
 export type AuditScores = Record<ScoreKey, number>;
+
+/** Critères réellement présents dans un rapport (les anciens rapports n'ont que les huit premiers). */
+export function scoreKeysOf(scores: Partial<Record<ScoreKey, number>>): ScoreKey[] {
+  return SCORE_KEYS.filter((key) => typeof scores[key] === "number");
+}
 
 /** Rich finding structure for expert-level feedback */
 export type AuditFinding = {
@@ -124,6 +133,8 @@ export const SCORE_LABELS: Record<ScoreKey, string> = {
   visualAccessibility: "Accessibilité visuelle",
   emotionalEngagement: "Engagement émotionnel",
   contentRichness: "Densité et richesse du contenu",
+  visualDesign: "Design visuel",
+  consistency: "Cohérence des composants",
 };
 
 export const SEVERITY_LABELS: Record<FindingSeverity, string> = {

@@ -575,7 +575,7 @@
 
   .pdf-score-breakdown ul {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2mm;
     margin: 0;
     padding: 0;

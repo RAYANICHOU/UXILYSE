@@ -39,7 +39,12 @@ import { SpendPanel } from "@/components/admin/spend-panel";
 import { CAUSES, resolveCause } from "@/lib/audit-diagnostics";
 import { haptic } from "@/lib/haptic";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { SCORE_KEYS, SCORE_LABELS, SEVERITY_LABELS, type FindingSeverity } from "@/lib/audit-types";
+import {
+  scoreKeysOf,
+  SCORE_LABELS,
+  SEVERITY_LABELS,
+  type FindingSeverity,
+} from "@/lib/audit-types";
 import {
   getAdminDashboard,
   getAdminFunnel,
@@ -2541,7 +2546,7 @@ function AdminDetails({
           <section>
             <h3 className="mb-3 font-semibold">Scores par critère</h3>
             <div className="space-y-3">
-              {SCORE_KEYS.map((key) => (
+              {scoreKeysOf(report.scores).map((key) => (
                 <ScoreMetric key={key} label={SCORE_LABELS[key]} score={report.scores[key]} />
               ))}
             </div>
