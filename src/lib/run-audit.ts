@@ -448,6 +448,62 @@ async function captureWithMicrolink(
   return null;
 }
 
+/** Capture « navigateur complet » (Firecrawl) : attend le chargement, fait défiler, renvoie aussi le HTML rendu. */
+type RenderedPage = { image: AuditImageInput | null; html: string | null };
+
+function firecrawlKey() {
+  return process.env.FIRECRAWL_API_KEY?.trim() || "";
+}
+
+async function captureWithFirecrawl(
+  url: string,
+  signal: AbortSignal,
+): Promise<RenderedPage | null> {
+  const key = firecrawlKey();
+  if (!key) return null;
+  try {
+    const res = await fetch("https://api.firecrawl.dev/v2/scrape", {
+      method: "POST",
+      signal,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        url,
+        formats: ["html", { type: "screenshot", fullPage: true, format: "jpeg", quality: 80 }],
+        viewport: { width: 1280, height: 900 },
+        waitFor: 2500,
+        actions: [
+          { type: "wait", milliseconds: 1000 },
+          { type: "scroll", direction: "down", amount: "viewport", maxScrolls: 8 },
+          { type: "wait", milliseconds: 1200 },
+        ],
+        timeout: 34_000,
+        timeoutBehavior: "return-partial",
+      }),
+    });
+    if (!res.ok) {
+      console.warn("[lumen] firecrawl status", res.status);
+      return null;
+    }
+    const body = (await res.json()) as {
+      success?: boolean;
+      data?: { html?: string; screenshot?: string };
+    };
+    if (!body.success || !body.data) return null;
+    const html = typeof body.data.html === "string" ? body.data.html.slice(0, 380_000) : null;
+    const shot = body.data.screenshot;
+    const image = shot
+      ? await fetchImage(shot, 8000, signal, MAX_FULL_PAGE_SCREENSHOT_BYTES)
+      : null;
+    console.info("[lumen] firecrawl capture", {
+      image: Boolean(image),
+      htmlChars: html?.length ?? 0,
+    });
+    return { image, html };
+  } catch {
+    return null;
+  }
+}
+
 async function captureWithMshots(
   url: string,
   signal: AbortSignal,
@@ -1144,7 +1200,14 @@ async function executeAudit(
     const fetchStartedAt = performance.now();
     const homepageCaptureStartedAt = performance.now();
     const screenshotController = new AbortController();
-    const screenshotDeadline = setTimeout(() => screenshotController.abort(), 16_000);
+    const useFirecrawl = Boolean(firecrawlKey());
+    const screenshotDeadline = setTimeout(
+      () => screenshotController.abort(),
+      useFirecrawl ? 40_000 : 16_000,
+    );
+    const renderedPromise: Promise<RenderedPage | null> = useFirecrawl
+      ? captureWithFirecrawl(parsedUrl.toString(), screenshotController.signal)
+      : Promise.resolve(null);
     const homepageCapturePromise = captureScreenshot(
       parsedUrl.toString(),
       screenshotController.signal,
@@ -1156,8 +1219,19 @@ async function executeAudit(
     pageFetch = await fetchPage(parsedUrl.toString());
     pageFetchMs = Math.round(performance.now() - fetchStartedAt);
 
-    const homepageSignals =
+    let homepageSignals =
       pageFetch.kind === "ok" ? extractSignals(pageFetch.html, pageFetch.url) : null;
+    // Site rendu en JavaScript (portfolio, animations) : le HTML brut est presque vide.
+    // On attend alors la version rendue par le navigateur pour lire le vrai contenu.
+    if (useFirecrawl && (!homepageSignals || homepageSignals.textLength < 600)) {
+      const rendered = await renderedPromise;
+      if (rendered?.html) {
+        const richer = extractSignals(rendered.html, homepageSignals?.url ?? parsedUrl.toString());
+        if (!homepageSignals || richer.textLength > homepageSignals.textLength) {
+          homepageSignals = richer;
+        }
+      }
+    }
     if (homepageSignals) pages.push(homepageSignals);
     const pageUrls = homepageSignals
       ? selectAuditPageUrls(homepageSignals, MAX_AUDIT_PAGES - 1)
@@ -1207,10 +1281,15 @@ async function executeAudit(
       }
     }
 
-    const [homepageScreenshot, secondaryResults] = await Promise.all([
+    const [homepageFallback, secondaryResults, renderedHome] = await Promise.all([
       homepageCapturePromise,
       Promise.all(secondaryScreenshots),
+      renderedPromise,
     ]);
+    // Capture navigateur complet en priorité ; l'ancienne méthode sert de repli.
+    const homepageScreenshot = renderedHome?.image
+      ? { ...homepageFallback, image: renderedHome.image }
+      : homepageFallback;
     clearTimeout(screenshotDeadline);
     screenshotController.abort();
     slowestScreenshotMs = Math.max(
