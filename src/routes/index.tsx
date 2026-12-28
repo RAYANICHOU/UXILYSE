@@ -6,6 +6,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { Analyzing } from "@/components/lumen/analyzing";
+import { SiteFooter } from "@/components/lumen/site-footer";
 import { Header } from "@/components/lumen/header";
 import { Landing } from "@/components/lumen/landing";
 import { Report } from "@/components/lumen/report";
@@ -78,6 +79,7 @@ function Home() {
     >
       <Header />
       {phase === "idle" ? <Landing /> : null}
+      {phase === "idle" ? <SiteFooter /> : null}
       {phase === "analyzing" ? <Analyzing /> : null}
       {phase === "report" ? <Report /> : null}
     </div>

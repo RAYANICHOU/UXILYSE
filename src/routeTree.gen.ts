@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CompteRouteImport } from './routes/compte'
 import { Route as DesignersRouteImport } from './routes/designers'
+import { Route as MethodeAuditRouteImport } from './routes/methode-audit'
+import { Route as ChecklistUxMobileRouteImport } from './routes/checklist-ux-mobile'
 import { Route as RTokenRouteImport } from './routes/r.$token'
 import { Route as ApiCronPruneAuditsRouteImport } from './routes/api/cron/prune-audits'
 import { Route as ApiOauthProviderCallbackRouteImport } from './routes/api/oauth/$provider/callback'
@@ -36,6 +38,16 @@ const CompteRoute = CompteRouteImport.update({
 const DesignersRoute = DesignersRouteImport.update({
   id: '/designers',
   path: '/designers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MethodeAuditRoute = MethodeAuditRouteImport.update({
+  id: '/methode-audit',
+  path: '/methode-audit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChecklistUxMobileRoute = ChecklistUxMobileRouteImport.update({
+  id: '/checklist-ux-mobile',
+  path: '/checklist-ux-mobile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RTokenRoute = RTokenRouteImport.update({
@@ -65,6 +77,8 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/compte': typeof CompteRoute
   '/designers': typeof DesignersRoute
+  '/methode-audit': typeof MethodeAuditRoute
+  '/checklist-ux-mobile': typeof ChecklistUxMobileRoute
   '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
   '/api/oauth/$provider/callback': typeof ApiOauthProviderCallbackRoute
@@ -75,6 +89,8 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/compte': typeof CompteRoute
   '/designers': typeof DesignersRoute
+  '/methode-audit': typeof MethodeAuditRoute
+  '/checklist-ux-mobile': typeof ChecklistUxMobileRoute
   '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
   '/api/oauth/$provider/callback': typeof ApiOauthProviderCallbackRoute
@@ -86,6 +102,8 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/compte': typeof CompteRoute
   '/designers': typeof DesignersRoute
+  '/methode-audit': typeof MethodeAuditRoute
+  '/checklist-ux-mobile': typeof ChecklistUxMobileRoute
   '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
   '/api/oauth/$provider/callback': typeof ApiOauthProviderCallbackRoute
@@ -98,6 +116,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/compte'
     | '/designers'
+    | '/methode-audit'
+    | '/checklist-ux-mobile'
     | '/r/$token'
     | '/api/cron/prune-audits'
     | '/api/oauth/$provider/callback'
@@ -108,6 +128,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/compte'
     | '/designers'
+    | '/methode-audit'
+    | '/checklist-ux-mobile'
     | '/r/$token'
     | '/api/cron/prune-audits'
     | '/api/oauth/$provider/callback'
@@ -118,6 +140,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/compte'
     | '/designers'
+    | '/methode-audit'
+    | '/checklist-ux-mobile'
     | '/r/$token'
     | '/api/cron/prune-audits'
     | '/api/oauth/$provider/callback'
@@ -129,6 +153,8 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   CompteRoute: typeof CompteRoute
   DesignersRoute: typeof DesignersRoute
+  MethodeAuditRoute: typeof MethodeAuditRoute
+  ChecklistUxMobileRoute: typeof ChecklistUxMobileRoute
   RTokenRoute: typeof RTokenRoute
   ApiCronPruneAuditsRoute: typeof ApiCronPruneAuditsRoute
   ApiOauthProviderCallbackRoute: typeof ApiOauthProviderCallbackRoute
@@ -163,6 +189,20 @@ declare module '@tanstack/react-router' {
       path: '/designers'
       fullPath: '/designers'
       preLoaderRoute: typeof DesignersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/methode-audit': {
+      id: '/methode-audit'
+      path: '/methode-audit'
+      fullPath: '/methode-audit'
+      preLoaderRoute: typeof MethodeAuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/checklist-ux-mobile': {
+      id: '/checklist-ux-mobile'
+      path: '/checklist-ux-mobile'
+      fullPath: '/checklist-ux-mobile'
+      preLoaderRoute: typeof ChecklistUxMobileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/r/$token': {
@@ -201,6 +241,8 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   CompteRoute: CompteRoute,
   DesignersRoute: DesignersRoute,
+  MethodeAuditRoute: MethodeAuditRoute,
+  ChecklistUxMobileRoute: ChecklistUxMobileRoute,
   RTokenRoute: RTokenRoute,
   ApiCronPruneAuditsRoute: ApiCronPruneAuditsRoute,
   ApiOauthProviderCallbackRoute: ApiOauthProviderCallbackRoute,
