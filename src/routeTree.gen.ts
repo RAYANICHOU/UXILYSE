@@ -13,8 +13,9 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CompteRouteImport } from './routes/compte'
 import { Route as DesignersRouteImport } from './routes/designers'
-import { Route as MethodeAuditRouteImport } from './routes/methode-audit'
+import { Route as AuditUxRouteImport } from './routes/audit-ux'
 import { Route as ChecklistUxMobileRouteImport } from './routes/checklist-ux-mobile'
+import { Route as HeuristiquesNielsenRouteImport } from './routes/heuristiques-nielsen'
 import { Route as RTokenRouteImport } from './routes/r.$token'
 import { Route as ApiCronPruneAuditsRouteImport } from './routes/api/cron/prune-audits'
 import { Route as ApiOauthProviderCallbackRouteImport } from './routes/api/oauth/$provider/callback'
@@ -40,14 +41,19 @@ const DesignersRoute = DesignersRouteImport.update({
   path: '/designers',
   getParentRoute: () => rootRouteImport,
 } as any)
-const MethodeAuditRoute = MethodeAuditRouteImport.update({
-  id: '/methode-audit',
-  path: '/methode-audit',
+const AuditUxRoute = AuditUxRouteImport.update({
+  id: '/audit-ux',
+  path: '/audit-ux',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChecklistUxMobileRoute = ChecklistUxMobileRouteImport.update({
   id: '/checklist-ux-mobile',
   path: '/checklist-ux-mobile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HeuristiquesNielsenRoute = HeuristiquesNielsenRouteImport.update({
+  id: '/heuristiques-nielsen',
+  path: '/heuristiques-nielsen',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RTokenRoute = RTokenRouteImport.update({
@@ -77,8 +83,9 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/compte': typeof CompteRoute
   '/designers': typeof DesignersRoute
-  '/methode-audit': typeof MethodeAuditRoute
+  '/audit-ux': typeof AuditUxRoute
   '/checklist-ux-mobile': typeof ChecklistUxMobileRoute
+  '/heuristiques-nielsen': typeof HeuristiquesNielsenRoute
   '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
   '/api/oauth/$provider/callback': typeof ApiOauthProviderCallbackRoute
@@ -89,8 +96,9 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/compte': typeof CompteRoute
   '/designers': typeof DesignersRoute
-  '/methode-audit': typeof MethodeAuditRoute
+  '/audit-ux': typeof AuditUxRoute
   '/checklist-ux-mobile': typeof ChecklistUxMobileRoute
+  '/heuristiques-nielsen': typeof HeuristiquesNielsenRoute
   '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
   '/api/oauth/$provider/callback': typeof ApiOauthProviderCallbackRoute
@@ -102,8 +110,9 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/compte': typeof CompteRoute
   '/designers': typeof DesignersRoute
-  '/methode-audit': typeof MethodeAuditRoute
+  '/audit-ux': typeof AuditUxRoute
   '/checklist-ux-mobile': typeof ChecklistUxMobileRoute
+  '/heuristiques-nielsen': typeof HeuristiquesNielsenRoute
   '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
   '/api/oauth/$provider/callback': typeof ApiOauthProviderCallbackRoute
@@ -116,8 +125,9 @@ export interface FileRouteTypes {
     | '/admin'
     | '/compte'
     | '/designers'
-    | '/methode-audit'
+    | '/audit-ux'
     | '/checklist-ux-mobile'
+    | '/heuristiques-nielsen'
     | '/r/$token'
     | '/api/cron/prune-audits'
     | '/api/oauth/$provider/callback'
@@ -128,8 +138,9 @@ export interface FileRouteTypes {
     | '/admin'
     | '/compte'
     | '/designers'
-    | '/methode-audit'
+    | '/audit-ux'
     | '/checklist-ux-mobile'
+    | '/heuristiques-nielsen'
     | '/r/$token'
     | '/api/cron/prune-audits'
     | '/api/oauth/$provider/callback'
@@ -140,8 +151,9 @@ export interface FileRouteTypes {
     | '/admin'
     | '/compte'
     | '/designers'
-    | '/methode-audit'
+    | '/audit-ux'
     | '/checklist-ux-mobile'
+    | '/heuristiques-nielsen'
     | '/r/$token'
     | '/api/cron/prune-audits'
     | '/api/oauth/$provider/callback'
@@ -153,8 +165,9 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   CompteRoute: typeof CompteRoute
   DesignersRoute: typeof DesignersRoute
-  MethodeAuditRoute: typeof MethodeAuditRoute
+  AuditUxRoute: typeof AuditUxRoute
   ChecklistUxMobileRoute: typeof ChecklistUxMobileRoute
+  HeuristiquesNielsenRoute: typeof HeuristiquesNielsenRoute
   RTokenRoute: typeof RTokenRoute
   ApiCronPruneAuditsRoute: typeof ApiCronPruneAuditsRoute
   ApiOauthProviderCallbackRoute: typeof ApiOauthProviderCallbackRoute
@@ -191,11 +204,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DesignersRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/methode-audit': {
-      id: '/methode-audit'
-      path: '/methode-audit'
-      fullPath: '/methode-audit'
-      preLoaderRoute: typeof MethodeAuditRouteImport
+    '/audit-ux': {
+      id: '/audit-ux'
+      path: '/audit-ux'
+      fullPath: '/audit-ux'
+      preLoaderRoute: typeof AuditUxRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/checklist-ux-mobile': {
@@ -203,6 +216,13 @@ declare module '@tanstack/react-router' {
       path: '/checklist-ux-mobile'
       fullPath: '/checklist-ux-mobile'
       preLoaderRoute: typeof ChecklistUxMobileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/heuristiques-nielsen': {
+      id: '/heuristiques-nielsen'
+      path: '/heuristiques-nielsen'
+      fullPath: '/heuristiques-nielsen'
+      preLoaderRoute: typeof HeuristiquesNielsenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/r/$token': {
@@ -241,8 +261,9 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   CompteRoute: CompteRoute,
   DesignersRoute: DesignersRoute,
-  MethodeAuditRoute: MethodeAuditRoute,
+  AuditUxRoute: AuditUxRoute,
   ChecklistUxMobileRoute: ChecklistUxMobileRoute,
+  HeuristiquesNielsenRoute: HeuristiquesNielsenRoute,
   RTokenRoute: RTokenRoute,
   ApiCronPruneAuditsRoute: ApiCronPruneAuditsRoute,
   ApiOauthProviderCallbackRoute: ApiOauthProviderCallbackRoute,

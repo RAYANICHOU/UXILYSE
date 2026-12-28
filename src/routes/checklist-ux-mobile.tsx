@@ -85,15 +85,28 @@ function ChecklistPage() {
   return (
     <ArticlePage
       eyebrow="Guide pratique"
+      updated="28 décembre 2026"
       title="Checklist UX mobile : 24 points à vérifier"
+      related={[
+        {
+          to: "/audit-ux",
+          label: "Audit UX : le guide",
+          hint: "Définition, méthode et étapes d’un audit.",
+        },
+        {
+          to: "/heuristiques-nielsen",
+          label: "Les 10 heuristiques de Nielsen",
+          hint: "Les règles de base de l’évaluation d’une interface.",
+        },
+      ]}
       intro="Sur un téléphone, les petits défauts coûtent cher : on lit vite, on touche avec le pouce, et on quitte au premier doute. Passez votre site en revue avec cette liste, depuis un vrai téléphone."
     >
       {GROUPS.map((group) => (
         <ArticleSection key={group.title} title={group.title}>
-          <ul className="divide-y divide-line/70 overflow-hidden rounded-xl border border-line/70 bg-surface">
+          <ul className="divide-y divide-line/60 border-y border-line/60">
             {group.items.map((item) => (
-              <li key={item} className="flex gap-3 px-5 py-4 text-[0.9375rem] leading-relaxed">
-                <Check className="mt-1 size-4 shrink-0 text-accent" aria-hidden="true" />
+              <li key={item} className="flex gap-4 py-4 text-[1rem] leading-relaxed">
+                <Check className="mt-1.5 size-4 shrink-0 text-accent" aria-hidden="true" />
                 <span className="text-muted">{item}</span>
               </li>
             ))}

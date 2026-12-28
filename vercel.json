@@ -40,5 +40,12 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/methode-audit",
+      "destination": "/audit-ux",
+      "permanent": true
+    }
   ]
 }

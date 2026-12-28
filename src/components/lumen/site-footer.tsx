@@ -10,10 +10,10 @@ export function SiteFooter() {
     <footer className="no-print mx-auto w-full max-w-3xl px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-6 sm:px-5">
       <nav aria-label="Ressources" className="flex flex-wrap items-center justify-center gap-x-2">
         <Link
-          to="/methode-audit"
+          to="/audit-ux"
           className="inline-flex min-h-11 items-center px-3 text-caption text-subtle transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          Méthode d’audit
+          Audit UX : le guide
         </Link>
         <Link
           to="/checklist-ux-mobile"
