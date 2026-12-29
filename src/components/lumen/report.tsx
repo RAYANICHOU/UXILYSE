@@ -9,6 +9,7 @@ import { ScoreRing } from "@/components/lumen/score-ring";
 import { LumenMark } from "@/components/lumen/mark";
 import { Button } from "@/components/ui/button";
 import {
+  averageScore,
   scoreKeysOf,
   SCORE_LABELS,
   SEVERITY_LABELS,
@@ -680,6 +681,11 @@ export function Report({ readOnly = false }: { readOnly?: boolean }) {
           <span className="mt-3 text-xs font-medium uppercase tracking-wide text-subtle">
             Score global / 100
           </span>
+          {averageScore(report.scores) === report.score ? (
+            <span className="mt-1 text-center text-xs text-subtle">
+              Moyenne des {scoreKeysOf(report.scores).length} critères
+            </span>
+          ) : null}
         </div>
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">Verdict</p>

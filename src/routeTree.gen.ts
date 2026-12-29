@@ -11,10 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
-import { Route as CompteRouteImport } from './routes/compte'
-import { Route as DesignersRouteImport } from './routes/designers'
 import { Route as AuditUxRouteImport } from './routes/audit-ux'
 import { Route as ChecklistUxMobileRouteImport } from './routes/checklist-ux-mobile'
+import { Route as CompteRouteImport } from './routes/compte'
+import { Route as DesignersRouteImport } from './routes/designers'
 import { Route as HeuristiquesNielsenRouteImport } from './routes/heuristiques-nielsen'
 import { Route as RTokenRouteImport } from './routes/r.$token'
 import { Route as ApiCronPruneAuditsRouteImport } from './routes/api/cron/prune-audits'
@@ -31,16 +31,6 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CompteRoute = CompteRouteImport.update({
-  id: '/compte',
-  path: '/compte',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DesignersRoute = DesignersRouteImport.update({
-  id: '/designers',
-  path: '/designers',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuditUxRoute = AuditUxRouteImport.update({
   id: '/audit-ux',
   path: '/audit-ux',
@@ -49,6 +39,16 @@ const AuditUxRoute = AuditUxRouteImport.update({
 const ChecklistUxMobileRoute = ChecklistUxMobileRouteImport.update({
   id: '/checklist-ux-mobile',
   path: '/checklist-ux-mobile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompteRoute = CompteRouteImport.update({
+  id: '/compte',
+  path: '/compte',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DesignersRoute = DesignersRouteImport.update({
+  id: '/designers',
+  path: '/designers',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HeuristiquesNielsenRoute = HeuristiquesNielsenRouteImport.update({
@@ -81,10 +81,10 @@ const ApiOauthProviderStartRoute = ApiOauthProviderStartRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
-  '/compte': typeof CompteRoute
-  '/designers': typeof DesignersRoute
   '/audit-ux': typeof AuditUxRoute
   '/checklist-ux-mobile': typeof ChecklistUxMobileRoute
+  '/compte': typeof CompteRoute
+  '/designers': typeof DesignersRoute
   '/heuristiques-nielsen': typeof HeuristiquesNielsenRoute
   '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
@@ -94,10 +94,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
-  '/compte': typeof CompteRoute
-  '/designers': typeof DesignersRoute
   '/audit-ux': typeof AuditUxRoute
   '/checklist-ux-mobile': typeof ChecklistUxMobileRoute
+  '/compte': typeof CompteRoute
+  '/designers': typeof DesignersRoute
   '/heuristiques-nielsen': typeof HeuristiquesNielsenRoute
   '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
@@ -108,10 +108,10 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
-  '/compte': typeof CompteRoute
-  '/designers': typeof DesignersRoute
   '/audit-ux': typeof AuditUxRoute
   '/checklist-ux-mobile': typeof ChecklistUxMobileRoute
+  '/compte': typeof CompteRoute
+  '/designers': typeof DesignersRoute
   '/heuristiques-nielsen': typeof HeuristiquesNielsenRoute
   '/r/$token': typeof RTokenRoute
   '/api/cron/prune-audits': typeof ApiCronPruneAuditsRoute
@@ -123,10 +123,10 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
-    | '/compte'
-    | '/designers'
     | '/audit-ux'
     | '/checklist-ux-mobile'
+    | '/compte'
+    | '/designers'
     | '/heuristiques-nielsen'
     | '/r/$token'
     | '/api/cron/prune-audits'
@@ -136,10 +136,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
-    | '/compte'
-    | '/designers'
     | '/audit-ux'
     | '/checklist-ux-mobile'
+    | '/compte'
+    | '/designers'
     | '/heuristiques-nielsen'
     | '/r/$token'
     | '/api/cron/prune-audits'
@@ -149,10 +149,10 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
-    | '/compte'
-    | '/designers'
     | '/audit-ux'
     | '/checklist-ux-mobile'
+    | '/compte'
+    | '/designers'
     | '/heuristiques-nielsen'
     | '/r/$token'
     | '/api/cron/prune-audits'
@@ -163,10 +163,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
-  CompteRoute: typeof CompteRoute
-  DesignersRoute: typeof DesignersRoute
   AuditUxRoute: typeof AuditUxRoute
   ChecklistUxMobileRoute: typeof ChecklistUxMobileRoute
+  CompteRoute: typeof CompteRoute
+  DesignersRoute: typeof DesignersRoute
   HeuristiquesNielsenRoute: typeof HeuristiquesNielsenRoute
   RTokenRoute: typeof RTokenRoute
   ApiCronPruneAuditsRoute: typeof ApiCronPruneAuditsRoute
@@ -190,20 +190,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/compte': {
-      id: '/compte'
-      path: '/compte'
-      fullPath: '/compte'
-      preLoaderRoute: typeof CompteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/designers': {
-      id: '/designers'
-      path: '/designers'
-      fullPath: '/designers'
-      preLoaderRoute: typeof DesignersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/audit-ux': {
       id: '/audit-ux'
       path: '/audit-ux'
@@ -216,6 +202,20 @@ declare module '@tanstack/react-router' {
       path: '/checklist-ux-mobile'
       fullPath: '/checklist-ux-mobile'
       preLoaderRoute: typeof ChecklistUxMobileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compte': {
+      id: '/compte'
+      path: '/compte'
+      fullPath: '/compte'
+      preLoaderRoute: typeof CompteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/designers': {
+      id: '/designers'
+      path: '/designers'
+      fullPath: '/designers'
+      preLoaderRoute: typeof DesignersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/heuristiques-nielsen': {
@@ -259,10 +259,10 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
-  CompteRoute: CompteRoute,
-  DesignersRoute: DesignersRoute,
   AuditUxRoute: AuditUxRoute,
   ChecklistUxMobileRoute: ChecklistUxMobileRoute,
+  CompteRoute: CompteRoute,
+  DesignersRoute: DesignersRoute,
   HeuristiquesNielsenRoute: HeuristiquesNielsenRoute,
   RTokenRoute: RTokenRoute,
   ApiCronPruneAuditsRoute: ApiCronPruneAuditsRoute,

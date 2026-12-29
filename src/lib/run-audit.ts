@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { isUnverifiableAbsence } from "@/lib/absence-claims";
+import { dropAbsenceSentences, isUnverifiableAbsence } from "@/lib/absence-claims";
 import { isInvisibleTechnicalFinding } from "@/lib/technical-claims";
 import { redirectedToLogin } from "@/lib/login-redirect";
 import {
@@ -11,6 +11,7 @@ import {
 import { AuditInputSchema, type AuditInput } from "@/lib/audit-input";
 import {
   SCORE_KEYS,
+  averageScore,
   type AuditFinding,
   type AuditImageInput,
   type AuditReport,
@@ -23,6 +24,7 @@ import {
   validateFindingEvidence,
   type AuditEvidenceSources,
 } from "@/lib/audit-evidence";
+import { isUnmeasuredContrastClaim } from "@/lib/unmeasured-claims";
 import {
   mergeDuplicateFindings,
   prioritizeFindings,
@@ -608,6 +610,14 @@ Règles absolues :
 - Commence le verdict par le constat le plus grave et sa sévérité ; si plusieurs constats partagent cette sévérité, cite d'abord le plus déterminant.
 - Pas de conseils génériques (« améliorer l'accessibilité ») : chaque constat a un effet et une action design.
 - Sois juste : un produit soigné peut scorer haut ; un produit cassé doit être nommé comme tel.
+- Un choix de design inhabituel n'est pas un défaut. Juge la visibilité, la compréhension, l'accessibilité et la capacité de l'élément à remplir sa fonction, jamais son écart avec les conventions. Un choix original (bouton vertical, présentation en dossiers, animation singulière) ne devient un constat que si la capture montre une difficulté réelle (élément peu visible, texte illisible, action ambiguë) ; sinon, ne le critique pas.
+- Tu ne peux ni cliquer ni tester une interaction. Ne conclus jamais qu'une interface « n'est pas intuitive » ou « est difficile à utiliser » sur simple supposition : sans difficulté visible sur la capture, range-le dans "nonVerified", formulé comme un risque potentiel à vérifier.
+- Tu ne mesures pas les couleurs. N'affirme jamais qu'un contraste est insuffisant ni qu'une recommandation d'accessibilité n'est pas respectée d'après ton seul regard : sans mesure fournie dans les repères factuels, range-le dans "nonVerified" (« contraste à mesurer : texte X sur fond Y »).
+- Nature du projet : une maquette, un prototype, un concept ou un portfolio de design n'est pas une application en production. Si les indices le suggèrent (mention de maquette ou de concept, contenus fictifs, démonstration), indique-le dans siteType et ne reproche JAMAIS l'absence de fonctionnalités réelles (connexion, espace client, paiement, données réelles). Ne reproche jamais l'absence d'une fonctionnalité qui ne fait pas évidemment partie de l'objectif du site.
+- La capture automatique d'un site est en largeur ordinateur (1280 px). N'affirme rien sur l'affichage mobile, sauf si une capture clairement au format téléphone t'est fournie.
+- Une même cause ne compte qu'une fois : ne la répète pas dans plusieurs constats et n'abaisse pas plusieurs notes pour elle.
+- Reconnais quand tout va bien : si l'interface ne présente pas de problème significatif, retourne peu ou pas de constats et des notes hautes. Une suggestion d'amélioration n'est pas un défaut : ne l'ajoute pas aux constats et n'abaisse pas une note pour elle. N'abaisse une note que pour une raison que tu peux nommer.
+- Le résumé et le verdict ne mentionnent que des problèmes présents dans les constats. Le score global est calculé par le serveur : c'est la moyenne des 10 notes, que tu dois donc rendre cohérentes avec tes constats.
 - Calibration du score global : 90+ exceptionnel, 75–89 professionnel solide, 60–74 utilisable avec lacunes, 40–59 problématique, <40 cassé.
 - Rédige tout en français correct, sans mot anglais (pas de « distractor », « low », « medium »). Les champs de rédaction sont de vraies phrases, jamais un simple niveau.
 - Jusqu'à 5 findings, uniquement des problèmes à traiter (severity "critical", "major" ou "minor"), chacun rattaché à une dimension pertinente. N'invente pas de problème pour atteindre 5 : s'il y en a moins, retourne uniquement ceux qui sont réellement observés. Les points forts vont dans "strengths", jamais dans "findings". Le plan d'action est construit par le serveur à partir des recommandations, ordonnées par impact divisé par effort.
@@ -658,6 +668,11 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
           if (isInvisibleTechnicalFinding({ title, problem, observation, location, evidence })) {
             return [];
           }
+          // Un contraste jugé à l'œil, sans mesure, n'est pas une preuve : il passe dans « à vérifier ».
+          if (isUnmeasuredContrastClaim({ title, problem, observation, location, evidence })) {
+            demotedClaims.push(`À mesurer : ${title}`.slice(0, 240));
+            return [];
+          }
           // Une absence que rien ne prouve est retirée du rapport et rangée dans « à vérifier ».
           if (isUnverifiableAbsence({ title, problem, observation, location, evidence })) {
             demotedClaims.push(`À vérifier : ${title}`.slice(0, 240));
@@ -693,9 +708,9 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
   return {
     productName: String(data.productName ?? "Interface").slice(0, 80),
     context: parseContext(data.context),
-    score: clamp(Number(data.score ?? 0)),
+    score: averageScore(scores) || clamp(Number(data.score ?? 0)),
     verdict: reconcileVerdict(String(data.verdict ?? "").slice(0, 240), mergedFindings),
-    summary: String(data.summary ?? "").slice(0, 1200),
+    summary: summaryFor(String(data.summary ?? "").slice(0, 1200), mergedFindings.length),
     scores,
     strengths: takeNonEmptyStrings(data.strengths, 6, 240),
     findings: orderedFindings,
@@ -706,6 +721,13 @@ function sanitizeReport(raw: unknown, evidenceSources: AuditEvidenceSources): Au
     quickWins,
     source: "ai",
   };
+}
+
+/** Sans constat retenu, le résumé ne doit pas réaffirmer des manques que le rapport n'a pas gardés. */
+function summaryFor(summary: string, retainedFindings: number) {
+  if (retainedFindings > 0) return summary;
+  const cleaned = dropAbsenceSentences(summary);
+  return cleaned || "Aucun constat étayé n’a été retenu pour cette analyse.";
 }
 
 function parseContext(raw: unknown): AuditReport["context"] {

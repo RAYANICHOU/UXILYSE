@@ -1762,12 +1762,12 @@ function AdminPage() {
                   <div
                     className={
                       selected
-                        ? "sheet-in fixed inset-0 z-50 min-w-0 overflow-y-auto overscroll-contain bg-surface pb-[env(safe-area-inset-bottom)] lg:static lg:z-auto lg:overflow-visible lg:pb-0"
+                        ? "sheet-in fixed inset-0 z-50 min-w-0 overflow-y-auto overscroll-contain bg-bg pb-[env(safe-area-inset-bottom)] lg:static lg:z-auto lg:bg-surface lg:overflow-visible lg:pb-0"
                         : "hidden min-w-0 lg:block"
                     }
                   >
                     {selected ? (
-                      <div className="sticky top-0 z-10 flex items-center border-b border-line bg-surface/95 px-2 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
+                      <div className="sticky top-0 z-10 flex items-center border-b border-line bg-bg px-2 pt-[env(safe-area-inset-top)] lg:hidden">
                         <Button
                           type="button"
                           variant="ghost"

@@ -12,6 +12,8 @@ const ABSENCE_PATTERNS: RegExp[] = [
   /\bn['’]y a pas\b/i,
   /\bne (?:propose|présente|montre|contient|comporte|met|affiche|fournit|donne)(?:nt)? pas\b/i,
   /\bmanque(?:nt)? (?:un|une|des|le|la|les|d['’]un|d['’]une)\b/i,
+  // « manque de preuve sociale » est une absence ; « manque de contraste » est une remarque de qualité.
+  /\bmanque(?:nt)? d(?:e |es |['’])(?!contraste|clarté|lisibilité|visibilité|hiérarchie|cohérence|aération|rythme|respiration|précision|fluidité|homogénéité)/i,
   /\b(?:introuvable|inexistant(?:e|s|es)?|dépourvu(?:e|s|es)?)\b/i,
   /\bnon (?:visible|présent|affiché)(?:e|s|es)?\b/i,
   /\bmanquant(?:e|s|es)?\b/i,
@@ -40,4 +42,14 @@ export function isUnverifiableAbsence(finding: FindingLike) {
   if (finding.evidence.some((item) => item.source === "objective_fact")) return false;
   const seenOnScreenshot = finding.evidence.some((item) => item.source === "screenshot");
   return !(seenOnScreenshot && ABOVE_THE_FOLD.test(finding.location));
+}
+
+/** Retire d'un texte les phrases qui affirment une absence (« il manque… », « aucun… »). */
+export function dropAbsenceSentences(text: string) {
+  return text
+    .trim()
+    .split(/(?<=[.!?])\s+/u)
+    .filter((sentence) => sentence && !ABSENCE_PATTERNS.some((pattern) => pattern.test(sentence)))
+    .join(" ")
+    .trim();
 }

@@ -50,6 +50,14 @@ export function scoreKeysOf(scores: Partial<Record<ScoreKey, number>>): ScoreKey
   return SCORE_KEYS.filter((key) => typeof scores[key] === "number");
 }
 
+/** Score global : moyenne arrondie des notes présentes ; null s'il n'y en a aucune. */
+export function averageScore(scores: Partial<Record<ScoreKey, number>>): number | null {
+  const keys = scoreKeysOf(scores);
+  if (keys.length === 0) return null;
+  const total = keys.reduce((sum, key) => sum + (scores[key] ?? 0), 0);
+  return Math.round(total / keys.length);
+}
+
 /** Rich finding structure for expert-level feedback */
 export type AuditFinding = {
   severity: FindingSeverity;
